@@ -14,8 +14,7 @@
 | Sticky Header Bar | `position: 'absolute'`, `paddingTop: insets.top + 10px`, `paddingBottom: 10px`, `paddingHorizontal: hPad` | Animated transition to white + `1px` bottom border (`#EAE7F2`) on scroll | Collapses greeting row on scroll (`stickyHeaderHeight`) |
 | Greeting & Campus Trigger | `marginBottom: 12px`, `gap: 4px` on `locBtn` | `Good morning, Alok` (`16.5px`/`18px`) + `{campus.name} · {campus.city}` (`12px`) | Tapping opens `SelectCampusModal` |
 | Header Action Buttons (`Registered` & `Bell`) | `34px × 36px` each (`gap: 8px`) | Icons `22px` white; `regBadge`: `minWidth: 16px`, `height: 15px`, `borderRadius: 7.5px`; `notifDot`: `8px × 8px`, `borderRadius: 4px` | Badge/dot `#F400DC` with `1.5px` `#170936` border |
-| Search Box Card | `flex: 1`, `height: 46px`, `paddingHorizontal: 13px`, `gap: 9px` | `borderRadius: 4px`, `#FFFFFF`, `borderWidth: 1.5px` (`#1E1B4B`), offset shadow `(2, 2)` | Placeholder `14px` |
-| Side Filter Card Button | `48px × 46px`, `marginLeft` via `gap: 8px` | `borderRadius: 4px`, `#FFFFFF` (`#EDE9FE` when active), `borderWidth: 1.5px` (`#1E1B4B`), active dot `7px × 7px` | Opens `HomeFilterSheet` |
+| Search Box Card | `flex: 1`, `height: 46px`, `paddingHorizontal: 13px`, `gap: 9px` | `borderRadius: 4px`, `#FFFFFF`, `borderWidth: 1.5px` (`#1E1B4B`), offset shadow `(2, 2)` | Full-width search bar (placeholder `14px`) |
 | Deep Indigo Hero Wrapper | `paddingTop: stickyHeaderHeight - 2px`, `paddingBottom: 22px`, `paddingHorizontal: hPad` | `borderBottomLeftRadius: 28px`, `borderBottomRightRadius: 28px`, gradient `#170936 → #24105B → #3A168B`, shadow radius `18px` | Houses Stories, TECHBASH Banner & Category Row |
 
 ---

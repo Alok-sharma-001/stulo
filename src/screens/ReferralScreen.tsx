@@ -204,12 +204,14 @@ export function ReferralScreen({ onBack, onToast }: ReferralScreenProps) {
             </View>
           </View>
 
-          <Image
-            source={APP_IMAGES.referEarnHero}
-            fadeDuration={0}
-            resizeMode="cover"
-            style={styles.heroImg}
-          />
+          <View style={styles.heroImgBox}>
+            <Image
+              source={APP_IMAGES.referEarnHero}
+              fadeDuration={0}
+              resizeMode="contain"
+              style={styles.heroImg}
+            />
+          </View>
         </LinearGradient>
 
         {/* TAB 1: HOW TO WIN */}
@@ -461,10 +463,20 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 24,
     overflow: 'hidden',
     backgroundColor: '#4A20CE',
+    paddingBottom: 12,
+  },
+  heroImgBox: {
+    width: '100%',
+    height: 152,
+    paddingHorizontal: 16,
+    marginTop: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   heroImg: {
     width: '100%',
-    aspectRatio: 1024 / 737,
+    height: '100%',
+    borderRadius: 14,
   },
   overlayBar: {
     paddingBottom: 6,

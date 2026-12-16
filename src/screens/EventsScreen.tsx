@@ -1,5 +1,15 @@
-import React, { useMemo } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  ViewStyle,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmptyState } from '../components/EmptyState';
@@ -7,11 +17,23 @@ import { EventShowcaseCard } from '../components/EventShowcaseCard';
 import { EventsFilterKey } from '../components/FilterSheets';
 import { Icon } from '../components/Icon';
 import { AnimatedPressable, FadeInView } from '../components/Motion';
-import { EVENT_TYPES, EVENTS, TYPE_EMOJIS } from '../data/mockData';
+import { EVENT_TYPES, EVENTS } from '../data/mockData';
 import { Colors, Shadows } from '../theme/colors';
 import { Fonts } from '../theme/typography';
-import { EventFilters, ScreenName } from '../types';
+import { EventFilters, EventType, ScreenName } from '../types';
 import { useResponsiveLayout } from '../utils/responsive';
+
+const TYPE_ICONS: Record<'All' | EventType, keyof typeof Ionicons.glyphMap> = {
+  All: 'apps-outline',
+  Hackathon: 'code-slash-outline',
+  'Case Competition': 'briefcase-outline',
+  Quiz: 'bulb-outline',
+  Workshop: 'school-outline',
+  Cultural: 'musical-notes-outline',
+  Sports: 'trophy-outline',
+};
+
+const PURPLE_CTA = '#3B198C';
 
 interface EventsScreenProps {
   filters: EventFilters;
@@ -36,11 +58,18 @@ export function EventsScreen({
 }: EventsScreenProps) {
   const insets = useSafeAreaInsets();
   const { hPad, isCompact, twoColCardWidth } = useResponsiveLayout();
+  const [search, setSearch] = useState('');
 
   const activeCount =
-    (filters.team ? 1 : 0) + (filters.pay ? 1 : 0) + (filters.cat ? 1 : 0);
+    (filters.team ? 1 : 0) +
+    (filters.pay ? 1 : 0) +
+    (filters.cat ? 1 : 0) +
+    (filters.mode ? 1 : 0) +
+    (filters.status ? 1 : 0) +
+    (filters.sort ? 1 : 0);
 
   const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
     const list = EVENTS.filter((e) => {
       if (filters.type !== 'All' && e.type !== filters.type) return false;
       if (filters.team === 'Solo' && e.max !== 1) return false;
@@ -50,6 +79,12 @@ export function EventsScreen({
       if (filters.pay === 'Free' && e.fee > 0) return false;
       if (filters.pay === 'Paid' && e.fee === 0) return false;
       if (filters.cat && e.cat !== filters.cat) return false;
+      if (filters.mode && e.mode !== filters.mode) return false;
+      if (filters.status === 'Closing soon' && e.days > 12) return false;
+      if (q) {
+        const hay = `${e.title} ${e.org} ${e.venue} ${e.type} ${e.cat} ${e.mode}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       return true;
     });
 
@@ -60,7 +95,7 @@ export function EventsScreen({
       sorted.sort((a, b) => b.prize - a.prize);
     }
     return sorted;
-  }, [filters]);
+  }, [filters, search]);
 
   const filterPills: { key: 'team' | 'pay' | 'cat' | 'sort'; label: string }[] = [
     { key: 'team', label: 'Team Size' },
@@ -79,13 +114,13 @@ export function EventsScreen({
         paddingBottom: 116 + insets.bottom,
       }}
     >
-      {/* Festive Deep Indigo Header */}
+      {/* Festive Deep Indigo Header + Events Search Bar */}
       <LinearGradient
         colors={[Colors.heroTop, Colors.heroMid, Colors.heroBottom]}
         locations={[0, 0.45, 1]}
         style={[styles.headerWrap, { paddingTop: insets.top + 16 }]}
       >
-        <View style={styles.pageh}>
+        <View style={[styles.pageh, { paddingHorizontal: hPad }]}>
           <AnimatedPressable
             style={styles.backBtn}
             onPress={() => onNavigate('home')}
@@ -100,41 +135,75 @@ export function EventsScreen({
             </Text>
           </View>
         </View>
+
+        <View style={[styles.searchRow, { paddingHorizontal: hPad }]}>
+          <View style={styles.searchBox}>
+            <Icon name="search" size={18} color={Colors.grey} />
+            <TextInput
+              style={[
+                styles.searchInput,
+                Platform.OS === 'web' && ({ outlineStyle: 'none' } as ViewStyle),
+              ]}
+              placeholder="Search events, clubs, venues..."
+              placeholderTextColor={Colors.grey}
+              value={search}
+              onChangeText={setSearch}
+              returnKeyType="search"
+            />
+            {search.length > 0 && (
+              <Pressable
+                onPress={() => setSearch('')}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Clear search"
+              >
+                <Ionicons name="close-circle" size={18} color={Colors.grey} />
+              </Pressable>
+            )}
+          </View>
+        </View>
       </LinearGradient>
 
-      {/* Sticky filter bar */}
+      {/* Sticky Clean Outline Filter Bar */}
       <View style={styles.stk}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.tchips}
+          contentContainerStyle={[styles.tchips, { paddingHorizontal: hPad }]}
         >
           {EVENT_TYPES.map((type) => {
             const active = filters.type === type;
             return (
-              <AnimatedPressable
+              <Pressable
                 key={type}
                 onPress={() => onChangeFilters({ ...filters, type })}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                style={({ pressed }) => [
+                  styles.tpill,
+                  active && styles.tpillActive,
+                  pressed && { opacity: 0.85 },
+                  Platform.OS === 'web' &&
+                    ({ outlineStyle: 'none' } as ViewStyle),
+                ]}
               >
-                {active ? (
-                  <LinearGradient
-                    colors={[Colors.ind, Colors.pur]}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={[styles.tpill, styles.tpillActive]}
-                  >
-                    <Text style={styles.emoji}>{TYPE_EMOJIS[type]}</Text>
-                    <Text style={[styles.tpillText, styles.tpillTextActive]}>
-                      {type}
-                    </Text>
-                  </LinearGradient>
-                ) : (
-                  <View style={styles.tpill}>
-                    <Text style={styles.emoji}>{TYPE_EMOJIS[type]}</Text>
-                    <Text style={styles.tpillText}>{type}</Text>
-                  </View>
-                )}
-              </AnimatedPressable>
+                <View
+                  style={[
+                    styles.tpillIconBadge,
+                    active && styles.tpillIconBadgeActive,
+                  ]}
+                >
+                  <Ionicons
+                    name={TYPE_ICONS[type]}
+                    size={14}
+                    color={active ? PURPLE_CTA : '#4B5563'}
+                  />
+                </View>
+                <Text
+                  style={[styles.tpillText, active && styles.tpillTextActive]}
+                >
+                  {type}
+                </Text>
+              </Pressable>
             );
           })}
         </ScrollView>
@@ -142,16 +211,21 @@ export function EventsScreen({
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.frow2}
+          contentContainerStyle={[styles.frow2, { paddingHorizontal: hPad }]}
         >
-          <AnimatedPressable
-            style={[styles.fp, activeCount > 0 && styles.fpActive]}
+          <Pressable
+            style={({ pressed }) => [
+              styles.fp,
+              activeCount > 0 && styles.fpActive,
+              pressed && { opacity: 0.85 },
+              Platform.OS === 'web' && ({ outlineStyle: 'none' } as ViewStyle),
+            ]}
             onPress={() => onOpenFilterSheet('all')}
           >
             <Icon
               name="sliders"
-              size={15}
-              color={activeCount > 0 ? Colors.ind : Colors.ink}
+              size={14}
+              color={activeCount > 0 ? PURPLE_CTA : '#4B5563'}
             />
             <Text
               style={[styles.fpText, activeCount > 0 && styles.fpTextActive]}
@@ -163,15 +237,21 @@ export function EventsScreen({
                 <Text style={styles.fpCountText}>{activeCount}</Text>
               </View>
             )}
-          </AnimatedPressable>
+          </Pressable>
 
           {filterPills.map((p) => {
             const val = filters[p.key];
             const active = !!val;
             return (
-              <AnimatedPressable
+              <Pressable
                 key={p.key}
-                style={[styles.fp, active && styles.fpActive]}
+                style={({ pressed }) => [
+                  styles.fp,
+                  active && styles.fpActive,
+                  pressed && { opacity: 0.85 },
+                  Platform.OS === 'web' &&
+                    ({ outlineStyle: 'none' } as ViewStyle),
+                ]}
                 onPress={() => onOpenFilterSheet(p.key)}
               >
                 <Text style={[styles.fpText, active && styles.fpTextActive]}>
@@ -179,10 +259,10 @@ export function EventsScreen({
                 </Text>
                 <Icon
                   name="chev"
-                  size={15}
-                  color={active ? Colors.ind : Colors.grey}
+                  size={14}
+                  color={active ? PURPLE_CTA : '#6B7280'}
                 />
-              </AnimatedPressable>
+              </Pressable>
             );
           })}
         </ScrollView>
@@ -209,17 +289,20 @@ export function EventsScreen({
             compact
             icon="search"
             title="No events found"
-            subtitle="Try changing your filters."
+            subtitle="Try changing your search or filters."
             ctaLabel="Clear filters"
-            onCtaPress={() =>
+            onCtaPress={() => {
+              setSearch('');
               onChangeFilters({
                 type: 'All',
                 team: '',
                 pay: '',
                 cat: '',
                 sort: '',
-              })
-            }
+                mode: '',
+                status: '',
+              });
+            }}
           />
         )}
       </View>
@@ -235,15 +318,36 @@ const styles = StyleSheet.create({
   headerWrap: {
     borderBottomLeftRadius: 24,
     borderBottomRightRadius: 24,
-    paddingBottom: 10,
+    paddingBottom: 14,
     ...Shadows.card,
   },
   pageh: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: 20,
-    paddingBottom: 8,
+    paddingBottom: 10,
+  },
+  searchRow: {
+    marginTop: 2,
+  },
+  searchBox: {
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    paddingHorizontal: 13,
+    ...Shadows.pill,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: Fonts.bodyRegular,
+    color: Colors.ink,
+    paddingVertical: 0,
   },
   backBtn: {
     width: 40,
@@ -268,7 +372,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   stk: {
-    backgroundColor: 'rgba(255,255,255,0.97)',
+    backgroundColor: 'rgba(255,255,255,0.98)',
     paddingBottom: 12,
     borderBottomWidth: 1,
     borderBottomColor: Colors.line,
@@ -278,74 +382,80 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
   },
   tchips: {
-    paddingHorizontal: 20,
     paddingTop: 12,
     gap: 8,
   },
   tpill: {
-    height: 40,
-    paddingHorizontal: 14,
-    borderRadius: 20,
+    height: 38,
+    paddingLeft: 8,
+    paddingRight: 14,
+    borderRadius: 19,
     borderWidth: 1,
-    borderColor: Colors.line,
+    borderColor: '#D8DCE6',
     backgroundColor: Colors.white,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
   },
   tpillActive: {
-    borderColor: 'rgba(176,151,208,0.55)',
-    shadowColor: Colors.ind,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 3,
+    borderWidth: 1.5,
+    borderColor: '#4532A9',
+    backgroundColor: '#F5F3FF',
   },
-  emoji: {
-    fontSize: 16,
+  tpillIconBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#F3F4F6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tpillIconBadgeActive: {
+    backgroundColor: '#EDE9FE',
   },
   tpillText: {
     fontSize: 13,
-    fontWeight: '600',
-    color: Colors.grey,
+    fontFamily: Fonts.bodyMedium,
+    color: '#4B5563',
   },
   tpillTextActive: {
-    color: Colors.white,
-    fontWeight: '700',
+    color: PURPLE_CTA,
+    fontFamily: Fonts.displayBold,
   },
   frow2: {
-    paddingHorizontal: 20,
     paddingTop: 10,
     gap: 8,
   },
   fp: {
-    height: 36,
+    height: 35,
     paddingHorizontal: 13,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: Colors.line,
+    borderColor: '#D8DCE6',
     backgroundColor: Colors.white,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
   fpActive: {
-    borderColor: Colors.lav,
-    backgroundColor: 'rgba(176,151,208,0.16)',
+    borderWidth: 1.5,
+    borderColor: '#4532A9',
+    backgroundColor: '#F5F3FF',
   },
   fpText: {
     fontSize: 13,
-    fontWeight: '600',
-    color: Colors.ink,
+    fontFamily: Fonts.bodyMedium,
+    color: '#4B5563',
   },
   fpTextActive: {
-    color: Colors.ind,
+    color: PURPLE_CTA,
+    fontFamily: Fonts.displayBold,
   },
   fpCount: {
     minWidth: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: Colors.ind,
+    backgroundColor: PURPLE_CTA,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 5,
@@ -353,7 +463,7 @@ const styles = StyleSheet.create({
   fpCountText: {
     color: Colors.white,
     fontSize: 11,
-    fontWeight: '700',
+    fontFamily: Fonts.displayBold,
   },
   grid: {
     flexDirection: 'row',

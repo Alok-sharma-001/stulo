@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -22,10 +23,31 @@ import {
 } from '../components/SelectCampusModal';
 import { SettingsModal } from '../components/SettingsModal';
 import { StudentAvatar } from '../components/StudentAvatar';
-import { PROFILE_DATA } from '../data/mockData';
+import { APP_IMAGES, PROFILE_DATA } from '../data/mockData';
 import { Colors, Shadows } from '../theme/colors';
 import { Fonts } from '../theme/typography';
 import { useResponsiveLayout } from '../utils/responsive';
+
+function pickHeroPhoto(
+  onPicked: (uri: string) => void,
+  onFallback: () => void
+) {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') {
+    onFallback();
+    return;
+  }
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*';
+  input.onchange = () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    if (typeof URL !== 'undefined' && URL.createObjectURL) {
+      onPicked(URL.createObjectURL(file));
+    }
+  };
+  input.click();
+}
 
 interface ProfileScreenProps {
   about: string;
@@ -93,102 +115,144 @@ export function ProfileScreen({
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 112 + insets.bottom }}
       >
-        {/* Stulo Deep-Indigo -> Soft Lavender Hero Matching Reference Layout */}
-        <LinearGradient
-          colors={['#1B0947', '#3B188C', '#6A2ED4', '#EDE9FE', '#FAF9FE']}
-          locations={[0, 0.34, 0.62, 0.88, 1]}
-          style={[
-            styles.heroZone,
-            { paddingTop: insets.top + 12, paddingHorizontal: hPad },
-          ]}
-        >
-          {/* Top Bar: Centered Frosted Profile Pill + Right Settings Gear */}
-          <View style={styles.heroTopRow}>
-            <View style={styles.heroTopSpacer} />
+        {/* Full-Bleed Profile Photo Hero + Stulo Gradient Overlay */}
+        <View style={styles.heroZone}>
+          <Image
+            source={
+              profile.photoUri ? { uri: profile.photoUri } : APP_IMAGES.avatarAlok
+            }
+            fadeDuration={0}
+            resizeMode="cover"
+            style={styles.heroPhotoBg}
+          />
+          <LinearGradient
+            colors={[
+              'rgba(23, 9, 54, 0.58)',
+              'rgba(27, 9, 71, 0.14)',
+              'rgba(59, 24, 140, 0.68)',
+              '#FAF9FE',
+            ]}
+            locations={[0, 0.34, 0.76, 1]}
+            style={[
+              styles.heroOverlay,
+              { paddingTop: insets.top + 12, paddingHorizontal: hPad },
+            ]}
+          >
+            {/* Top Bar: Left Change Photo | Centered Profile Pill | Right Settings */}
+            <View style={styles.heroTopRow}>
+              <Pressable
+                onPress={() =>
+                  pickHeroPhoto(
+                    (uri) => {
+                      setProfile((prev) => ({ ...prev, photoUri: uri }));
+                      onToast('Profile photo updated');
+                    },
+                    () => setEditOpen(true)
+                  )
+                }
+                accessibilityLabel="Change profile photo"
+                style={({ pressed }) => [
+                  styles.settingsBtn,
+                  Platform.OS === 'web' &&
+                    ({ outlineStyle: 'none' } as ViewStyle),
+                  pressed && { opacity: 0.82 },
+                ]}
+              >
+                <Ionicons name="camera-outline" size={19} color={Colors.white} />
+              </Pressable>
 
-            <Pressable
-              onPress={() => setEditOpen(true)}
-              accessibilityLabel="Open Edit Profile"
-              style={({ pressed }) => [
-                styles.profileGlassPill,
-                Platform.OS === 'web' && ({ outlineStyle: 'none' } as ViewStyle),
-                pressed && { opacity: 0.88 },
-              ]}
-            >
-              <View style={styles.pillAvatarWrap}>
-                <StudentAvatar
-                  name={profile.fullName}
-                  size={36}
-                  borderWidth={1.5}
-                  borderColor="rgba(255,255,255,0.9)"
-                  image={profile.photoUri ? { uri: profile.photoUri } : undefined}
+              <Pressable
+                onPress={() => setEditOpen(true)}
+                accessibilityLabel="Open Edit Profile"
+                style={({ pressed }) => [
+                  styles.profileGlassPill,
+                  Platform.OS === 'web' &&
+                    ({ outlineStyle: 'none' } as ViewStyle),
+                  pressed && { opacity: 0.88 },
+                ]}
+              >
+                <View style={styles.pillAvatarWrap}>
+                  <StudentAvatar
+                    name={profile.fullName}
+                    size={36}
+                    borderWidth={1.5}
+                    borderColor="rgba(255,255,255,0.9)"
+                    image={profile.photoUri ? { uri: profile.photoUri } : undefined}
+                  />
+                  <View style={styles.pillStatusDot} />
+                </View>
+
+                <View style={styles.pillMetaCol}>
+                  <Text style={styles.pillName} numberOfLines={1}>
+                    {profile.fullName.toUpperCase()}
+                  </Text>
+                  <Text style={styles.pillAge} numberOfLines={1}>
+                    {profile.age ? `Age ${profile.age}` : 'Age -'}
+                  </Text>
+                </View>
+              </Pressable>
+
+              <Pressable
+                onPress={() => setSettingsOpen(true)}
+                accessibilityLabel="Settings"
+                style={({ pressed }) => [
+                  styles.settingsBtn,
+                  Platform.OS === 'web' &&
+                    ({ outlineStyle: 'none' } as ViewStyle),
+                  pressed && { opacity: 0.82 },
+                ]}
+              >
+                <Ionicons
+                  name="settings-outline"
+                  size={20}
+                  color={Colors.white}
                 />
-                <View style={styles.pillStatusDot} />
-              </View>
+              </Pressable>
+            </View>
 
-              <View style={styles.pillMetaCol}>
-                <Text style={styles.pillName} numberOfLines={1}>
-                  {profile.fullName.toUpperCase()}
+            {/* Open Photo Window Showing Profile Image Clearly */}
+            <View style={styles.monogramWrap} pointerEvents="none" />
+
+            {/* Three Rounded Metric Cards: Connections | Campus Rank | Aura Points */}
+            <View style={styles.metricsRow}>
+              <View style={styles.metricCard}>
+                <View
+                  style={[styles.metricIconCircle, { backgroundColor: '#DBEAFE' }]}
+                >
+                  <Ionicons name="people-outline" size={18} color="#2563EB" />
+                </View>
+                <Text style={styles.metricValue}>{PROFILE_DATA.legion}</Text>
+                <Text style={styles.metricLabel} numberOfLines={1}>
+                  Connections
                 </Text>
-                <Text style={styles.pillAge} numberOfLines={1}>
-                  {profile.age ? `Age ${profile.age}` : 'Age -'}
+              </View>
+
+              <View style={styles.metricCard}>
+                <View
+                  style={[styles.metricIconCircle, { backgroundColor: '#FEF3C7' }]}
+                >
+                  <Ionicons name="trophy-outline" size={18} color="#D97706" />
+                </View>
+                <Text style={styles.metricValue}>{PROFILE_DATA.rank}</Text>
+                <Text style={styles.metricLabel} numberOfLines={1}>
+                  Campus Rank
                 </Text>
               </View>
-            </Pressable>
 
-            <Pressable
-              onPress={() => setSettingsOpen(true)}
-              accessibilityLabel="Settings"
-              style={({ pressed }) => [
-                styles.settingsBtn,
-                Platform.OS === 'web' && ({ outlineStyle: 'none' } as ViewStyle),
-                pressed && { opacity: 0.82 },
-              ]}
-            >
-              <Ionicons name="settings-outline" size={20} color={Colors.white} />
-            </Pressable>
-          </View>
-
-          {/* Center Subtle Backdrop Monogram */}
-          <View style={styles.monogramWrap} pointerEvents="none">
-            <Text style={styles.monogramText}>
-              {profile.fullName.trim().charAt(0).toUpperCase() || 'A'}
-            </Text>
-          </View>
-
-          {/* Three Rounded Metric Cards: LEGION | RANK | AURA */}
-          <View style={styles.metricsRow}>
-            <View style={styles.metricCard}>
-              <View
-                style={[styles.metricIconCircle, { backgroundColor: '#DBEAFE' }]}
-              >
-                <Ionicons name="people-outline" size={18} color="#2563EB" />
+              <View style={styles.metricCard}>
+                <View
+                  style={[styles.metricIconCircle, { backgroundColor: PURPLE_SOFT }]}
+                >
+                  <Ionicons name="flash-outline" size={18} color={PURPLE_CTA} />
+                </View>
+                <Text style={styles.metricValue}>{PROFILE_DATA.aura}</Text>
+                <Text style={styles.metricLabel} numberOfLines={1}>
+                  Aura Points
+                </Text>
               </View>
-              <Text style={styles.metricValue}>{PROFILE_DATA.legion}</Text>
-              <Text style={styles.metricLabel}>LEGION</Text>
             </View>
-
-            <View style={styles.metricCard}>
-              <View
-                style={[styles.metricIconCircle, { backgroundColor: '#FEF3C7' }]}
-              >
-                <Ionicons name="trophy-outline" size={18} color="#D97706" />
-              </View>
-              <Text style={styles.metricValue}>{PROFILE_DATA.rank}</Text>
-              <Text style={styles.metricLabel}>RANK</Text>
-            </View>
-
-            <View style={styles.metricCard}>
-              <View
-                style={[styles.metricIconCircle, { backgroundColor: PURPLE_SOFT }]}
-              >
-                <Ionicons name="flash-outline" size={18} color={PURPLE_CTA} />
-              </View>
-              <Text style={styles.metricValue}>{PROFILE_DATA.aura}</Text>
-              <Text style={styles.metricLabel}>AURA</Text>
-            </View>
-          </View>
-        </LinearGradient>
+          </LinearGradient>
+        </View>
 
         {/* Main Content Stack */}
         <View style={[styles.bodyStack, { paddingHorizontal: hPad }]}>
@@ -351,6 +415,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#FAF9FE',
   },
   heroZone: {
+    position: 'relative',
+    overflow: 'hidden',
+    backgroundColor: '#1B0947',
+  },
+  heroPhotoBg: {
+    ...StyleSheet.absoluteFillObject,
+    width: '100%',
+    height: '100%',
+  },
+  heroOverlay: {
     paddingBottom: 14,
   },
   heroTopRow: {
@@ -359,21 +433,18 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  heroTopSpacer: {
-    width: 40,
-  },
   profileGlassPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: 'rgba(19, 16, 38, 0.45)',
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.24)',
+    borderColor: 'rgba(255,255,255,0.28)',
     paddingLeft: 6,
     paddingRight: 16,
     paddingVertical: 5,
-    maxWidth: '72%',
+    maxWidth: '68%',
   },
   pillAvatarWrap: {
     position: 'relative',
@@ -416,15 +487,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   monogramWrap: {
-    height: 156,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  monogramText: {
-    fontSize: 136,
-    lineHeight: 146,
-    fontFamily: Fonts.displayExtraBold,
-    color: 'rgba(255,255,255,0.22)',
+    height: 152,
   },
   metricsRow: {
     flexDirection: 'row',
@@ -437,7 +500,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E5DFF7',
     paddingVertical: 14,
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
     alignItems: 'center',
     justifyContent: 'center',
     ...Shadows.card,
@@ -458,10 +521,9 @@ const styles = StyleSheet.create({
   },
   metricLabel: {
     marginTop: 3,
-    fontSize: 10.5,
-    lineHeight: 13,
-    letterSpacing: 0.9,
-    fontFamily: Fonts.displayBold,
+    fontSize: 11.5,
+    lineHeight: 14,
+    fontFamily: Fonts.bodyMedium,
     color: Colors.grey,
   },
   bodyStack: {

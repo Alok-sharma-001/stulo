@@ -16,6 +16,13 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, {
+  Circle,
+  Defs,
+  LinearGradient as SvgLinearGradient,
+  Path,
+  Stop,
+} from 'react-native-svg';
 import { AuraLeaderboard } from '../components/AuraLeaderboard';
 import { AuraRankBanner } from '../components/AuraRankBanner';
 import { EmptyState } from '../components/EmptyState';
@@ -111,11 +118,91 @@ const TOP_AURA_TILES: TopAuraTile[] = [
   },
 ];
 
-const SUGGESTED_PEOPLE = [
-  { id: 'p2', name: 'Diya', sub: '5 mutuals', bannerBg: '#96D9B3' },
-  { id: 'p4', name: 'Riya', sub: '8 mutuals', bannerBg: '#CBA8EE' },
-  { id: 'p3', name: 'Kabir', sub: 'Same year', bannerBg: '#F8C79F' },
-] as const;
+interface SuggestedPersonItem {
+  id: string;
+  name: string;
+  fullName: string;
+  degreeYear: string;
+  aura: string;
+  topRank: number;
+  ringPct: number;
+  mutualNames: [string, string, string];
+  mutualSummary: string;
+}
+
+const SUGGESTED_PEOPLE: SuggestedPersonItem[] = [
+  {
+    id: 'p2',
+    name: 'Diya Nair',
+    fullName: 'Diya Nair',
+    degreeYear: 'B.Tech ECE · 2nd Year',
+    aura: '356.5',
+    topRank: 2,
+    ringPct: 0.72,
+    mutualNames: ['Riya Patel', 'Aarav Mehta', 'Kabir Rao'],
+    mutualSummary: 'Riya, Aarav and 3 others know her',
+  },
+  {
+    id: 'p4',
+    name: 'Riya Patel',
+    fullName: 'Riya Patel',
+    degreeYear: 'B.Tech CSE · 3rd Year',
+    aura: '150',
+    topRank: 4,
+    ringPct: 0.58,
+    mutualNames: ['Diya Nair', 'Aarav Mehta', 'Ishaan Verma'],
+    mutualSummary: 'Diya, Aarav and 6 others know her',
+  },
+  {
+    id: 'p3',
+    name: 'Kabir Rao',
+    fullName: 'Kabir Rao',
+    degreeYear: 'B.Tech CSE · 3rd Year',
+    aura: '159',
+    topRank: 3,
+    ringPct: 0.64,
+    mutualNames: ['Aarav Mehta', 'Diya Nair', 'Meera Iyer'],
+    mutualSummary: 'Aarav, Diya and 2 others know him',
+  },
+  {
+    id: 'p1',
+    name: 'Aarav Mehta',
+    fullName: 'Aarav Mehta',
+    degreeYear: 'B.Tech CSE · 3rd Year',
+    aura: '459',
+    topRank: 1,
+    ringPct: 0.92,
+    mutualNames: ['Diya Nair', 'Riya Patel', 'Kabir Rao'],
+    mutualSummary: 'Diya, Riya and 8 others know him',
+  },
+];
+
+function buildScallopedBannerPath(): string {
+  const w = 360;
+  const h = 116;
+  const count = 16;
+  const step = w / count;
+  const parts: string[] = [`M 0 5`];
+  for (let i = 0; i < count; i += 1) {
+    const x1 = i * step + step * 0.25;
+    const xm = i * step + step * 0.5;
+    const x2 = (i + 1) * step;
+    parts.push(`Q ${x1.toFixed(2)} 0 ${xm.toFixed(2)} 5`);
+    parts.push(`T ${x2.toFixed(2)} 5`);
+  }
+  parts.push(`L ${w} ${h - 5}`);
+  for (let i = count - 1; i >= 0; i -= 1) {
+    const x1 = i * step + step * 0.75;
+    const xm = i * step + step * 0.5;
+    const x2 = i * step;
+    parts.push(`Q ${x1.toFixed(2)} ${h} ${xm.toFixed(2)} ${h - 5}`);
+    parts.push(`T ${x2.toFixed(2)} ${h - 5}`);
+  }
+  parts.push('Z');
+  return parts.join(' ');
+}
+
+const SCALLOPED_BANNER_PATH = buildScallopedBannerPath();
 
 export function CommunityScreen({
   studentFilters,
@@ -140,9 +227,9 @@ export function CommunityScreen({
   const suggestedWidth = useMemo(() => {
     const avail = contentWidth - hPad * 2;
     if (contentWidth < 500) {
-      return Math.min(182, Math.max(164, Math.floor((avail - 10) / 2.08)));
+      return Math.min(316, Math.max(276, avail - 36));
     }
-    return Math.max(164, Math.floor((avail - 24) / 3));
+    return Math.max(290, Math.floor((avail - 24) / 2));
   }, [contentWidth, hPad]);
 
   const filteredStudents = useMemo(() => {
@@ -353,11 +440,12 @@ export function CommunityScreen({
               />
             </FadeInView>
 
-            {/* People you should know (Pastel Arch Cards) */}
+            {/* People you should know (Profile Strip Cards Matching Reference) */}
             <View style={styles.sectionBlock}>
               <Text style={[styles.sectionTitle, { paddingHorizontal: hPad }]}>
                 People you should know
               </Text>
+
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -369,70 +457,156 @@ export function CommunityScreen({
               >
                 {SUGGESTED_PEOPLE.map((person) => {
                   const requested = !!requestedIds[person.id];
-                  const archRadius = Math.ceil(suggestedWidth / 2);
+                  const r = 34;
+                  const circ = 2 * Math.PI * r;
+                  const dash = circ * person.ringPct;
                   return (
                     <View
                       key={person.id}
-                      style={[
-                        styles.suggestArchCard,
-                        {
-                          width: suggestedWidth,
-                          backgroundColor: person.bannerBg,
-                          borderTopLeftRadius: archRadius,
-                          borderTopRightRadius: archRadius,
-                        },
-                      ]}
+                      style={[styles.profileStripCard, { width: suggestedWidth }]}
                     >
-                      <StudentAvatar
-                        name={person.name}
-                        size={68}
-                        borderWidth={3}
-                        borderColor="rgba(255,255,255,0.92)"
-                        style={styles.suggestAvatar}
+                      {/* Subtle Lavender Quarter-Circle Corner Accent */}
+                      <View
+                        pointerEvents="none"
+                        style={styles.stripCornerDecor}
                       />
-                      <View style={styles.suggestInsetBox}>
-                        <Text
-                          style={styles.suggestMetaLine}
-                          numberOfLines={1}
-                          adjustsFontSizeToFit
-                          minimumFontScale={0.85}
-                        >
-                          {person.name} · {person.sub}
-                        </Text>
-                        <View style={styles.suggestActions}>
-                          <Pressable
-                            onPress={() => toggleConnect(person.id, person.name)}
-                            style={({ pressed }) => [
-                              styles.suggestActionPill,
-                              styles.connectBtnPrimary,
-                              requested && styles.connectBtnRequested,
-                              Platform.OS === 'web' && ({ outlineStyle: 'none' } as ViewStyle),
-                              pressed && { opacity: 0.85 },
-                            ]}
+
+                      {/* Top Row: Segmented Aura Ring Avatar + Identity & Badges */}
+                      <View style={styles.stripTopRow}>
+                        <View style={styles.stripAvatarRingBox}>
+                          <Svg
+                            width={74}
+                            height={74}
+                            viewBox="0 0 74 74"
+                            style={StyleSheet.absoluteFillObject}
                           >
-                            <Text
-                              numberOfLines={1}
+                            <Circle
+                              cx={37}
+                              cy={37}
+                              r={r}
+                              stroke="#E5E7EB"
+                              strokeWidth={3}
+                              fill="none"
+                            />
+                            <Circle
+                              cx={37}
+                              cy={37}
+                              r={r}
+                              stroke="#FBBF24"
+                              strokeWidth={3}
+                              strokeLinecap="round"
+                              strokeDasharray={`${dash.toFixed(1)} ${circ.toFixed(1)}`}
+                              rotation={-90}
+                              origin="37, 37"
+                              fill="none"
+                            />
+                          </Svg>
+                          <StudentAvatar
+                            name={person.fullName}
+                            size={60}
+                            borderWidth={2}
+                            borderColor={Colors.white}
+                          />
+                        </View>
+
+                        <View style={styles.stripIdentityCol}>
+                          <View style={styles.stripNameRow}>
+                            <Text style={styles.stripName} numberOfLines={1}>
+                              {person.name}
+                            </Text>
+                            <Ionicons
+                              name="checkmark-circle"
+                              size={16}
+                              color="#3B82F6"
+                            />
+                          </View>
+
+                          <Text style={styles.stripDegree} numberOfLines={1}>
+                            {person.degreeYear}
+                          </Text>
+
+                          <View style={styles.stripBadgeRow}>
+                            <View style={styles.stripAuraPill}>
+                              <Text style={styles.stripAuraPillText}>
+                                {person.aura} Aura
+                              </Text>
+                            </View>
+                            <View style={styles.stripTopPill}>
+                              <Text style={styles.stripTopPillText}>
+                                Top {person.topRank}
+                              </Text>
+                            </View>
+                          </View>
+                        </View>
+                      </View>
+
+                      {/* Middle Mutual Connections Strip */}
+                      <View style={styles.stripMutualBar}>
+                        <View style={styles.stripMutualAvatars}>
+                          {person.mutualNames.map((mName, mIdx) => (
+                            <View
+                              key={mName}
                               style={[
-                                styles.connectBtnText,
-                                requested && styles.connectBtnTextRequested,
+                                styles.stripMutualDotWrap,
+                                mIdx > 0 && { marginLeft: -7 },
                               ]}
                             >
-                              {requested ? 'Requested' : 'Connect'}
-                            </Text>
-                          </Pressable>
-                          <Pressable
-                            onPress={() => onNavigate('msg')}
-                            accessibilityLabel={`Chat with ${person.name}`}
-                            style={({ pressed }) => [
-                              styles.suggestActionPill,
-                              styles.suggestChatPill,
-                              Platform.OS === 'web' && ({ outlineStyle: 'none' } as ViewStyle),
-                              pressed && { opacity: 0.82 },
+                              <StudentAvatar
+                                name={mName}
+                                size={22}
+                                borderWidth={1.5}
+                                borderColor={Colors.white}
+                              />
+                            </View>
+                          ))}
+                        </View>
+                        <Text
+                          style={styles.stripMutualText}
+                          numberOfLines={1}
+                        >
+                          {person.mutualSummary}
+                        </Text>
+                      </View>
+
+                      {/* Bottom Full Connect Pill + Circular Chat Button */}
+                      <View style={styles.stripBottomActions}>
+                        <Pressable
+                          onPress={() => toggleConnect(person.id, person.name)}
+                          style={({ pressed }) => [
+                            styles.stripConnectBtn,
+                            requested && styles.stripConnectBtnDone,
+                            Platform.OS === 'web' &&
+                              ({ outlineStyle: 'none' } as ViewStyle),
+                            pressed && { opacity: 0.88 },
+                          ]}
+                        >
+                          <Text
+                            numberOfLines={1}
+                            style={[
+                              styles.stripConnectBtnText,
+                              requested && styles.stripConnectBtnTextDone,
                             ]}
                           >
-                            <Text style={styles.suggestChatText}>Chat</Text>
-                          </Pressable>
-                        </View>
+                            {requested ? 'Requested' : 'Connect'}
+                          </Text>
+                        </Pressable>
+
+                        <Pressable
+                          onPress={() => onNavigate('msg')}
+                          accessibilityLabel={`Chat with ${person.name}`}
+                          style={({ pressed }) => [
+                            styles.stripChatCircleBtn,
+                            Platform.OS === 'web' &&
+                              ({ outlineStyle: 'none' } as ViewStyle),
+                            pressed && { opacity: 0.85 },
+                          ]}
+                        >
+                          <Ionicons
+                            name="chatbubble-outline"
+                            size={18}
+                            color={PURPLE_CTA}
+                          />
+                        </Pressable>
                       </View>
                     </View>
                   );
@@ -440,7 +614,7 @@ export function CommunityScreen({
               </ScrollView>
             </View>
 
-            {/* Refer & Earn Promo Card */}
+            {/* Refer & Earn Scalloped Wavy Promo Strip (Purple Theme) */}
             <FadeInView
               delay={60}
               style={{ paddingHorizontal: hPad, marginTop: 18 }}
@@ -448,38 +622,82 @@ export function CommunityScreen({
               <AnimatedPressable
                 onPress={() => onNavigate('referral')}
                 accessibilityLabel="Open Refer and Earn screen"
+                style={styles.referralWaveOuter}
               >
-                <LinearGradient
-                  colors={['#1E0C47', '#35177C', '#4D21B0']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.referralBanner}
+                <Svg
+                  width="100%"
+                  height="100%"
+                  viewBox="0 0 360 116"
+                  preserveAspectRatio="none"
+                  style={StyleSheet.absoluteFillObject}
                 >
-                  <Image
-                    source={APP_IMAGES.referEarnHero}
-                    fadeDuration={0}
-                    resizeMode="cover"
-                    style={styles.referralThumb}
-                  />
-                  <View style={styles.referralCopyCol}>
-                    <View style={styles.referralBadge}>
-                      <Text style={styles.referralBadgeText}>+1 AURA / FRIEND</Text>
+                  <Defs>
+                    <SvgLinearGradient
+                      id="referWaveGrad"
+                      x1="0"
+                      y1="0"
+                      x2="1"
+                      y2="1"
+                    >
+                      <Stop offset="0" stopColor="#1E0C47" />
+                      <Stop offset="0.52" stopColor="#35177C" />
+                      <Stop offset="1" stopColor="#4D21B0" />
+                    </SvgLinearGradient>
+                  </Defs>
+                  <Path d={SCALLOPED_BANNER_PATH} fill="url(#referWaveGrad)" />
+                </Svg>
+
+                <View style={styles.referralWaveContent}>
+                  <View style={styles.referralWaveLeft}>
+                    <View style={styles.referralCheckRowMain}>
+                      <Ionicons
+                        name="checkbox-outline"
+                        size={17}
+                        color="#E9D5FF"
+                      />
+                      <Text
+                        style={styles.referralWaveHeadline}
+                        numberOfLines={1}
+                      >
+                        Refer Friends & Earn Aura
+                      </Text>
                     </View>
-                    <Text style={styles.referralBannerTitle} numberOfLines={1}>
-                      Refer & Earn Merch
-                    </Text>
-                    <Text style={styles.referralBannerSub} numberOfLines={1}>
-                      Share code XJ9GJB with friends
-                    </Text>
+
+                    <View style={styles.referralWaveDivider} />
+
+                    <View style={styles.referralWaveBullets}>
+                      <View style={styles.referralCheckItem}>
+                        <Ionicons
+                          name="checkbox-outline"
+                          size={14}
+                          color="#DDD6FE"
+                        />
+                        <Text style={styles.referralWaveBulletText}>
+                          +1 Aura / Friend
+                        </Text>
+                      </View>
+                      <View style={styles.referralCheckItem}>
+                        <Ionicons
+                          name="checkbox-outline"
+                          size={14}
+                          color="#DDD6FE"
+                        />
+                        <Text style={styles.referralWaveBulletText}>
+                          Code: XJ9GJB
+                        </Text>
+                      </View>
+                    </View>
                   </View>
-                  <View style={styles.referralArrowCircle}>
-                    <Ionicons
-                      name="chevron-forward"
-                      size={18}
-                      color={PURPLE_CTA}
+
+                  <View style={styles.referralWaveArtWrap}>
+                    <Image
+                      source={APP_IMAGES.referEarnHero}
+                      fadeDuration={0}
+                      resizeMode="cover"
+                      style={styles.referralWaveThumb}
                     />
                   </View>
-                </LinearGradient>
+                </View>
               </AnimatedPressable>
             </FadeInView>
 
@@ -982,70 +1200,150 @@ const styles = StyleSheet.create({
   },
   suggestRow: {
     gap: 12,
-    paddingBottom: 4,
+    paddingBottom: 6,
   },
-  suggestArchCard: {
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
-    padding: 8,
-    paddingTop: 18,
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    overflow: 'hidden',
-  },
-  suggestAvatar: {
-    marginBottom: 12,
-  },
-  suggestInsetBox: {
-    width: '100%',
+  profileStripCard: {
+    position: 'relative',
     backgroundColor: Colors.white,
-    borderRadius: 18,
-    paddingHorizontal: 9,
-    paddingVertical: 10,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#EAE7F2',
+    padding: 16,
+    overflow: 'hidden',
+    ...Shadows.card,
+  },
+  stripCornerDecor: {
+    position: 'absolute',
+    top: -26,
+    right: -26,
+    width: 108,
+    height: 108,
+    borderRadius: 54,
+    backgroundColor: '#F3EEFF',
+  },
+  stripTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  stripAvatarRingBox: {
+    width: 74,
+    height: 74,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  stripIdentityCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  stripNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  stripName: {
+    fontSize: 17,
+    lineHeight: 21,
+    fontFamily: Fonts.displayExtraBold,
+    color: DARK_INK,
+    flexShrink: 1,
+  },
+  stripDegree: {
+    marginTop: 2,
+    fontSize: 12.5,
+    fontFamily: Fonts.bodyMedium,
+    color: '#4B5563',
+  },
+  stripBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 7,
+  },
+  stripAuraPill: {
+    backgroundColor: '#FEF3C7',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 3.5,
+  },
+  stripAuraPillText: {
+    fontSize: 11.5,
+    fontFamily: Fonts.displayBold,
+    color: '#92400E',
+  },
+  stripTopPill: {
+    backgroundColor: '#EDE9FE',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 3.5,
+  },
+  stripTopPillText: {
+    fontSize: 11.5,
+    fontFamily: Fonts.displayBold,
+    color: PURPLE_CTA,
+  },
+  stripMutualBar: {
+    marginTop: 14,
+    backgroundColor: '#F6F4FB',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  stripMutualAvatars: {
+    flexDirection: 'row',
     alignItems: 'center',
   },
-  suggestMetaLine: {
-    fontSize: 12,
-    fontFamily: Fonts.displayBold,
-    color: DARK_INK,
-    textAlign: 'center',
+  stripMutualDotWrap: {
+    borderRadius: 12,
   },
-  suggestActions: {
-    flexDirection: 'column',
-    gap: 6,
-    marginTop: 9,
-    width: '100%',
+  stripMutualText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 11,
+    fontFamily: Fonts.bodyMedium,
+    color: '#4B5563',
   },
-  suggestActionPill: {
-    width: '100%',
-    height: 32,
-    borderRadius: 16,
+  stripBottomActions: {
+    marginTop: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  stripConnectBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: PURPLE_CTA,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  connectBtnPrimary: {
-    backgroundColor: PURPLE_CTA,
-  },
-  connectBtnRequested: {
-    backgroundColor: Colors.white,
+  stripConnectBtnDone: {
+    backgroundColor: PURPLE_SOFT,
     borderWidth: 1,
     borderColor: '#DDD6FE',
   },
-  connectBtnText: {
-    fontSize: 12,
+  stripConnectBtnText: {
+    fontSize: 13.5,
     fontFamily: Fonts.displayBold,
     color: Colors.white,
   },
-  connectBtnTextRequested: {
+  stripConnectBtnTextDone: {
     color: PURPLE_CTA,
   },
-  suggestChatPill: {
-    backgroundColor: PURPLE_SOFT,
-  },
-  suggestChatText: {
-    fontSize: 12,
-    fontFamily: Fonts.displayBold,
-    color: PURPLE_CTA,
+  stripChatCircleBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1,
+    borderColor: '#DDD6FE',
+    backgroundColor: Colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   helpStack: {
     gap: 12,
@@ -1160,55 +1458,68 @@ const styles = StyleSheet.create({
   joinBtnTextJoined: {
     color: PURPLE_CTA,
   },
-  referralBanner: {
-    borderRadius: 18,
-    padding: 12,
+  referralWaveOuter: {
+    minHeight: 114,
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  referralWaveContent: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    ...Shadows.card,
+    justifyContent: 'space-between',
+    paddingVertical: 18,
+    paddingLeft: 16,
+    paddingRight: 12,
+    gap: 10,
   },
-  referralThumb: {
-    width: 66,
-    height: 58,
-    borderRadius: 12,
-  },
-  referralCopyCol: {
+  referralWaveLeft: {
     flex: 1,
     minWidth: 0,
   },
-  referralBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: 'rgba(253, 230, 138, 0.2)',
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    marginBottom: 3,
-  },
-  referralBadgeText: {
-    fontSize: 9.5,
-    letterSpacing: 0.6,
-    color: '#FDE68A',
-    fontFamily: Fonts.displayBold,
-  },
-  referralBannerTitle: {
-    fontSize: 15,
-    color: Colors.white,
-    fontFamily: Fonts.displayBold,
-  },
-  referralBannerSub: {
-    marginTop: 2,
-    fontSize: 12,
-    color: 'rgba(255,255,255,0.78)',
-    fontFamily: Fonts.bodyRegular,
-  },
-  referralArrowCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: Colors.white,
+  referralCheckRowMain: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 7,
+  },
+  referralWaveHeadline: {
+    flex: 1,
+    fontSize: 14.5,
+    fontFamily: Fonts.displayExtraBold,
+    color: Colors.white,
+  },
+  referralWaveDivider: {
+    height: 1,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    marginVertical: 8,
+  },
+  referralWaveBullets: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  referralCheckItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  referralWaveBulletText: {
+    fontSize: 12,
+    fontFamily: Fonts.displayBold,
+    color: Colors.white,
+  },
+  referralWaveArtWrap: {
+    width: 82,
+    height: 78,
+    borderRadius: 14,
+    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.28)',
+    backgroundColor: '#2A1069',
+  },
+  referralWaveThumb: {
+    width: '100%',
+    height: '100%',
   },
   allStudentsHead: {
     flexDirection: 'row',

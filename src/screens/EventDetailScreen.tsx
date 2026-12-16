@@ -1,19 +1,32 @@
-import React, { useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Image,
+  Linking,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  ViewStyle,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OrgAvatar } from '../components/Avatar';
-import { CircleIcon, Icon, IconName } from '../components/Icon';
+import { Icon } from '../components/Icon';
 import { AnimatedPressable, BrandButton } from '../components/Motion';
 import {
   EVENTS,
   formatInr,
   formatTeamSize,
   STAGES,
-  TYPE_EMOJIS,
 } from '../data/mockData';
-import { CATEGORY_THEMES, Colors, IconColors } from '../theme/colors';
+import { Colors } from '../theme/colors';
 import { Fonts } from '../theme/typography';
+import { EventType } from '../types';
 import { useResponsiveLayout } from '../utils/responsive';
 
 interface EventDetailScreenProps {
@@ -36,6 +49,18 @@ const SECTION_TABS: { key: SectionKey; label: string }[] = [
   { key: 'faq', label: 'FAQs' },
 ];
 
+const TYPE_ICONS: Record<EventType, keyof typeof Ionicons.glyphMap> = {
+  Hackathon: 'code-slash-outline',
+  'Case Competition': 'briefcase-outline',
+  Quiz: 'bulb-outline',
+  Workshop: 'school-outline',
+  Cultural: 'musical-notes-outline',
+  Sports: 'trophy-outline',
+};
+
+const PURPLE_CTA = '#3B198C';
+const DARK_INK = '#131026';
+
 export function EventDetailScreen({
   eventId,
   isSaved,
@@ -50,24 +75,77 @@ export function EventDetailScreen({
   const { contentWidth, hPad, isCompact } = useResponsiveLayout();
   const giWidth = Math.floor((contentWidth - hPad * 2 - 10) / 2);
   const scrollRef = useRef<ScrollView>(null);
+  const tabsScrollRef = useRef<ScrollView>(null);
+  const tabLayouts = useRef<Record<SectionKey, { x: number; width: number }>>({
+    tl: { x: 0, width: 120 },
+    det: { x: 128, width: 70 },
+    pz: { x: 206, width: 70 },
+    faq: { x: 284, width: 65 },
+  });
   const [activeTab, setActiveTab] = useState<SectionKey>('tl');
   const [openFaq, setOpenFaq] = useState<Record<number, boolean>>({});
+  const [bannerRatio, setBannerRatio] = useState<number>(16 / 9);
   const sectionOffsets = useRef<Record<SectionKey, number>>({
     tl: 0,
     det: 0,
     pz: 0,
     faq: 0,
   });
+  const programmaticScrollUntil = useRef<number>(0);
 
   const e = EVENTS[eventId] ?? EVENTS[0];
   const stages = STAGES[e.type];
-  const catTheme = CATEGORY_THEMES[e.cat] ?? {
-    bg: Colors.soft,
-    fg: Colors.grey,
-  };
   const p1 = Math.round(e.prize * 0.5);
   const p2 = Math.round(e.prize * 0.3);
   const p3 = e.prize - p1 - p2;
+
+  // Adapt hero banner height automatically to the image's natural aspect ratio
+  useEffect(() => {
+    const posterSource = e.poster;
+    if (typeof posterSource === 'number') {
+      const resolved = Image.resolveAssetSource(posterSource);
+      if (resolved?.width && resolved?.height) {
+        setBannerRatio(resolved.width / resolved.height);
+      }
+    } else if (
+      posterSource &&
+      typeof posterSource === 'object' &&
+      'uri' in posterSource &&
+      typeof posterSource.uri === 'string'
+    ) {
+      let active = true;
+      Image.getSize(
+        posterSource.uri,
+        (w, h) => {
+          if (active && w > 0 && h > 0) {
+            setBannerRatio(w / h);
+          }
+        },
+        () => {}
+      );
+      return () => {
+        active = false;
+      };
+    }
+  }, [e.poster]);
+
+  // Clamp aspect ratio smoothly so any uploaded poster fits comfortably without awkward cropping
+  const clampedRatio = Math.min(Math.max(bannerRatio, 0.78), 2.15);
+  const bannerHeight = Math.min(
+    Math.max(Math.round(contentWidth / clampedRatio), 196),
+    420
+  );
+
+  // Sync horizontal tab bar scroll when active tab changes
+  useEffect(() => {
+    const layout = tabLayouts.current[activeTab];
+    if (layout && tabsScrollRef.current) {
+      tabsScrollRef.current.scrollTo({
+        x: Math.max(0, layout.x - 20),
+        animated: true,
+      });
+    }
+  }, [activeTab]);
 
   const faqs = [
     [
@@ -89,42 +167,73 @@ export function EventDetailScreen({
   ];
 
   const infoItems: {
-    icon: IconName;
+    icon: keyof typeof Ionicons.glyphMap;
     label: string;
     value: string;
-    bg: string;
   }[] = [
     {
-      icon: 'users',
+      icon: 'people-outline',
       label: 'Team size',
       value: formatTeamSize(e),
-      bg: IconColors.blue,
     },
     {
-      icon: 'pin',
+      icon: e.venue ? 'location-outline' : 'globe-outline',
       label: e.venue ? 'Venue' : 'Mode',
       value: e.venue || e.mode,
-      bg: IconColors.coral,
     },
     {
-      icon: 'ticket',
+      icon: 'ticket-outline',
       label: 'Entry',
       value: e.fee ? formatInr(e.fee) : 'Free',
-      bg: IconColors.green,
     },
     {
-      icon: 'clock',
+      icon: 'time-outline',
       label: 'Registration',
       value: `${e.days} days left`,
-      bg: IconColors.lavender,
     },
   ];
 
   const scrollToSection = (key: SectionKey) => {
     setActiveTab(key);
+    programmaticScrollUntil.current = Date.now() + 550;
     const y = sectionOffsets.current[key] ?? 0;
-    scrollRef.current?.scrollTo({ y: Math.max(0, y - 64), animated: true });
+    scrollRef.current?.scrollTo({ y: Math.max(0, y - 72), animated: true });
   };
+
+  const handleScroll = (ev: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (Date.now() < programmaticScrollUntil.current) return;
+    const { contentOffset, layoutMeasurement, contentSize } = ev.nativeEvent;
+    const scrollY = contentOffset.y;
+
+    // Reading anchor sits in the upper 36% of the viewport so every section activates before bottom clamp
+    const anchor = scrollY + Math.round(layoutMeasurement.height * 0.36);
+    const offsets = sectionOffsets.current;
+
+    if (
+      contentSize.height > layoutMeasurement.height &&
+      scrollY + layoutMeasurement.height >= contentSize.height - 6
+    ) {
+      setActiveTab((prev) => (prev === 'faq' ? prev : 'faq'));
+      return;
+    }
+
+    let nextTab: SectionKey = 'tl';
+    if (offsets.faq > 0 && anchor >= offsets.faq) {
+      nextTab = 'faq';
+    } else if (offsets.pz > 0 && anchor >= offsets.pz) {
+      nextTab = 'pz';
+    } else if (offsets.det > 0 && anchor >= offsets.det) {
+      nextTab = 'det';
+    }
+    setActiveTab((prev) => (prev === nextTab ? prev : nextTab));
+  };
+
+  const activeIdx = Math.max(
+    0,
+    SECTION_TABS.findIndex((t) => t.key === activeTab)
+  );
+  const roadmapProgressPct =
+    ((activeIdx + 1) / SECTION_TABS.length) * 100;
 
   return (
     <View style={styles.container}>
@@ -132,17 +241,32 @@ export function EventDetailScreen({
         ref={scrollRef}
         showsVerticalScrollIndicator={false}
         stickyHeaderIndices={[2]}
+        scrollEventThrottle={16}
+        onScroll={handleScroll}
         contentContainerStyle={{ paddingBottom: 110 + insets.bottom }}
       >
-        {/* Top Banner */}
-        <View style={[styles.banner, isCompact && { height: 224 }]}>
+        {/* Adaptive Resolution Top Banner */}
+        <View style={[styles.banner, { height: bannerHeight }]}>
           <Image
             source={e.poster}
             fadeDuration={0}
             style={styles.bannerImg}
+            onLoad={(ev) => {
+              const native = ev.nativeEvent as unknown as {
+                source?: { width?: number; height?: number };
+                target?: { naturalWidth?: number; naturalHeight?: number };
+              };
+              const w =
+                native?.source?.width ?? native?.target?.naturalWidth ?? 0;
+              const h =
+                native?.source?.height ?? native?.target?.naturalHeight ?? 0;
+              if (w > 0 && h > 0) {
+                setBannerRatio(w / h);
+              }
+            }}
           />
           <LinearGradient
-            colors={['rgba(0,0,0,0.52)', 'transparent']}
+            colors={['rgba(0,0,0,0.48)', 'transparent']}
             style={styles.bannerOverlay}
           />
           <View
@@ -184,33 +308,44 @@ export function EventDetailScreen({
           </View>
         </View>
 
-        {/* Overlapping Main Card */}
+        {/* Overlapping Main Info Card */}
         <View style={[styles.dcard, { padding: hPad }]}>
           <View style={styles.dm}>
             <View style={styles.dmItem}>
-              <Icon name="pin" size={15} color={IconColors.coral} />
+              <Ionicons
+                name={e.mode === 'Online' ? 'globe-outline' : 'location-outline'}
+                size={15}
+                color="#6B7280"
+              />
               <Text style={styles.dmText}>{e.mode}</Text>
             </View>
             <View style={styles.dmItem}>
-              <Text style={{ fontSize: 15 }}>{TYPE_EMOJIS[e.type]}</Text>
+              <Ionicons name={TYPE_ICONS[e.type]} size={15} color="#6B7280" />
               <Text style={styles.dmText}>{e.type}</Text>
             </View>
           </View>
 
-          <Text style={[styles.title, isCompact && { fontSize: 22, lineHeight: 28 }]}>
+          <Text
+            style={[
+              styles.title,
+              isCompact && { fontSize: 22, lineHeight: 28 },
+            ]}
+          >
             {e.title}
           </Text>
 
           <View style={styles.dorg}>
-            <OrgAvatar org={e.org} index={e.id} />
             <Text style={styles.dorgText}>{e.org}</Text>
           </View>
 
+          {/* Simple Clean 2x2 Info Grid */}
           <View style={styles.ginfo}>
             {infoItems.map((item) => (
               <View key={item.label} style={[styles.gi, { width: giWidth }]}>
-                <CircleIcon name={item.icon} bg={item.bg} size={38} iconSize={19} />
-                <View style={{ flex: 1 }}>
+                <View style={styles.giIconSimple}>
+                  <Ionicons name={item.icon} size={18} color="#4B5563" />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.giLabel}>{item.label}</Text>
                   <Text style={styles.giVal} numberOfLines={1}>
                     {item.value}
@@ -220,59 +355,74 @@ export function EventDetailScreen({
             ))}
           </View>
 
+          {/* Simple Neutral Tag Capsules */}
           <View style={styles.tags2}>
             <View style={styles.tg2}>
               <Text style={styles.tg2Text}>Everyone can apply</Text>
             </View>
-            <View style={[styles.tg2, { backgroundColor: catTheme.bg }]}>
-              <Text style={[styles.tg2Text, { color: catTheme.fg }]}>
-                {e.cat}
-              </Text>
+            <View style={styles.tg2}>
+              <Text style={styles.tg2Text}>{e.cat}</Text>
             </View>
           </View>
         </View>
 
-        {/* Sticky Section Tabs */}
+        {/* Sticky Section Tabs + Roadmap Track Line */}
         <View style={styles.dtabsWrap}>
           <ScrollView
+            ref={tabsScrollRef}
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.dtabs}
+            contentContainerStyle={[styles.dtabs, { paddingHorizontal: hPad }]}
           >
             {SECTION_TABS.map((t) => {
               const active = activeTab === t.key;
               return (
-                <AnimatedPressable
+                <Pressable
                   key={t.key}
+                  onLayout={(ev) => {
+                    tabLayouts.current[t.key] = {
+                      x: ev.nativeEvent.layout.x,
+                      width: ev.nativeEvent.layout.width,
+                    };
+                  }}
                   onPress={() => scrollToSection(t.key)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  style={({ pressed }) => [
+                    styles.tabChip,
+                    active && styles.tabChipActive,
+                    pressed && { opacity: 0.85 },
+                    Platform.OS === 'web' &&
+                      ({ outlineStyle: 'none' } as ViewStyle),
+                  ]}
                 >
-                  {active ? (
-                    <LinearGradient
-                      colors={[Colors.ind, Colors.pur]}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                      style={[styles.tabChip, styles.tabChipActive]}
-                    >
-                      <Text
-                        style={[styles.tabChipText, styles.tabChipTextActive]}
-                      >
-                        {t.label}
-                      </Text>
-                    </LinearGradient>
-                  ) : (
-                    <View style={styles.tabChip}>
-                      <Text style={styles.tabChipText}>{t.label}</Text>
-                    </View>
-                  )}
-                </AnimatedPressable>
+                  <Text
+                    style={[
+                      styles.tabChipText,
+                      active && styles.tabChipTextActive,
+                    ]}
+                  >
+                    {t.label}
+                  </Text>
+                </Pressable>
               );
             })}
           </ScrollView>
+
+          {/* Horizontal Roadmap Line Below Section Pills */}
+          <View style={styles.roadmapLineTrack}>
+            <View
+              style={[
+                styles.roadmapLineFill,
+                { width: `${roadmapProgressPct}%` },
+              ]}
+            />
+          </View>
         </View>
 
-        {/* Stages and Timelines */}
+        {/* Stages and Timelines (Roadmap Connector) */}
         <View
-          style={styles.dsec}
+          style={[styles.dsec, { paddingHorizontal: hPad }]}
           onLayout={(ev) => {
             sectionOffsets.current.tl = ev.nativeEvent.layout.y;
           }}
@@ -282,25 +432,31 @@ export function EventDetailScreen({
             <Text style={styles.dsecTitle}>Stages and Timelines</Text>
           </View>
 
-          {stages.map((s, idx) => (
-            <View key={idx} style={styles.stg}>
-              <View style={styles.dt}>
-                <View style={styles.dtHead}>
-                  <Text style={styles.dtMonth}>{s.month}</Text>
+          {stages.map((s, idx) => {
+            const isLast = idx === stages.length - 1;
+            return (
+              <View key={idx} style={styles.stg}>
+                <View style={styles.dtCol}>
+                  <View style={styles.dt}>
+                    <View style={styles.dtHead}>
+                      <Text style={styles.dtMonth}>{s.month}</Text>
+                    </View>
+                    <Text style={styles.dtDay}>{s.day}</Text>
+                  </View>
+                  {!isLast && <View style={styles.stageLine} />}
                 </View>
-                <Text style={styles.dtDay}>{s.day}</Text>
+                <View style={[styles.sc, !isLast && { marginBottom: 12 }]}>
+                  <Text style={styles.scTitle}>{s.title}</Text>
+                  <Text style={styles.scDesc}>{s.desc}</Text>
+                </View>
               </View>
-              <View style={styles.sc}>
-                <Text style={styles.scTitle}>{s.title}</Text>
-                <Text style={styles.scDesc}>{s.desc}</Text>
-              </View>
-            </View>
-          ))}
+            );
+          })}
         </View>
 
         {/* Details */}
         <View
-          style={styles.dsec}
+          style={[styles.dsec, { paddingHorizontal: hPad }]}
           onLayout={(ev) => {
             sectionOffsets.current.det = ev.nativeEvent.layout.y;
           }}
@@ -322,7 +478,11 @@ export function EventDetailScreen({
             `Mode: ${e.mode}${e.venue ? ` · ${e.venue}` : ''}`,
           ].map((line, i) => (
             <View key={i} style={styles.dlRow}>
-              <Icon name="check" size={18} color={IconColors.green} />
+              <Ionicons
+                name="checkmark-circle-outline"
+                size={18}
+                color="#4B5563"
+              />
               <Text style={styles.dlText}>{line}</Text>
             </View>
           ))}
@@ -336,67 +496,123 @@ export function EventDetailScreen({
             'The organisers’ decision is final',
           ].map((line, i) => (
             <View key={i} style={styles.dlRow}>
-              <Icon name="check" size={18} color={IconColors.green} />
+              <Ionicons
+                name="checkmark-circle-outline"
+                size={18}
+                color="#4B5563"
+              />
               <Text style={styles.dlText}>{line}</Text>
             </View>
           ))}
         </View>
 
-        {/* Prizes */}
+        {/* Upgraded Prizes Section */}
         <View
-          style={styles.dsec}
+          style={[styles.dsec, { paddingHorizontal: hPad }]}
           onLayout={(ev) => {
             sectionOffsets.current.pz = ev.nativeEvent.layout.y;
           }}
         >
           <View style={styles.dsecHead}>
             <View style={styles.dsecBar} />
-            <Text style={styles.dsecTitle}>Prizes</Text>
+            <Text style={styles.dsecTitle}>Prizes & Rewards</Text>
           </View>
 
           {e.prize > 0 ? (
-            <View style={styles.pzs}>
-              <View style={[styles.pzc, { backgroundColor: '#FEF3C7' }]}>
-                <View style={[styles.pzcMedal, { backgroundColor: '#F59E0B' }]}>
-                  <Text style={[styles.pzcMedalNum, { color: Colors.white }]}>
-                    1
+            <View style={{ gap: 10 }}>
+              {/* Total Prize Pool Hero Banner */}
+              <LinearGradient
+                colors={[Colors.heroTop, Colors.heroMid]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.prizeHero}
+              >
+                <View style={styles.prizeHeroIcon}>
+                  <Ionicons name="trophy-outline" size={22} color="#FDE68A" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.prizeHeroLabel}>TOTAL PRIZE POOL</Text>
+                  <Text style={styles.prizeHeroAmount}>
+                    {formatInr(e.prize)}
                   </Text>
                 </View>
-                <Text style={styles.pzcVal}>{formatInr(p1)}</Text>
-                <Text style={styles.pzcLab}>Winner</Text>
+                <View style={styles.prizeHeroBadge}>
+                  <Text style={styles.prizeHeroBadgeText}>+ Certificates</Text>
+                </View>
+              </LinearGradient>
+
+              {/* 1st Place Featured Tier Card */}
+              <View style={styles.prizeWinnerCard}>
+                <View style={[styles.prizeRankIcon, styles.prizeRankGold]}>
+                  <Ionicons name="trophy" size={18} color="#B45309" />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <View style={styles.prizeTierTop}>
+                    <Text style={styles.prizeTierTitle}>Winner · 1st Place</Text>
+                    <Text style={styles.prizeTierVal}>{formatInr(p1)}</Text>
+                  </View>
+                  <Text style={styles.prizeTierSub}>
+                    Cash prize, Winner Trophy & Verified Certificate
+                  </Text>
+                </View>
               </View>
-              <View style={[styles.pzc, { backgroundColor: '#F1F5F9' }]}>
-                <View style={[styles.pzcMedal, { backgroundColor: '#94A3B8' }]}>
-                  <Text style={[styles.pzcMedalNum, { color: Colors.white }]}>
-                    2
-                  </Text>
+
+              {/* 2nd & 3rd Runner-up Row */}
+              <View style={styles.prizeSubRow}>
+                <View style={styles.prizeRunnerCard}>
+                  <View style={styles.prizeRunnerHead}>
+                    <View
+                      style={[styles.prizeSmallBadge, styles.prizeRankSilver]}
+                    >
+                      <Text style={styles.prizeSmallBadgeText}>2nd</Text>
+                    </View>
+                    <Text style={styles.prizeRunnerLabel}>Runner-Up</Text>
+                  </View>
+                  <Text style={styles.prizeRunnerVal}>{formatInr(p2)}</Text>
+                  <Text style={styles.prizeRunnerSub}>Cash + Certificate</Text>
                 </View>
-                <Text style={styles.pzcVal}>{formatInr(p2)}</Text>
-                <Text style={styles.pzcLab}>Runner-up</Text>
+
+                <View style={styles.prizeRunnerCard}>
+                  <View style={styles.prizeRunnerHead}>
+                    <View
+                      style={[styles.prizeSmallBadge, styles.prizeRankBronze]}
+                    >
+                      <Text style={styles.prizeSmallBadgeText}>3rd</Text>
+                    </View>
+                    <Text style={styles.prizeRunnerLabel}>2nd Runner-Up</Text>
+                  </View>
+                  <Text style={styles.prizeRunnerVal}>{formatInr(p3)}</Text>
+                  <Text style={styles.prizeRunnerSub}>Cash + Swag Kit</Text>
+                </View>
               </View>
-              <View style={[styles.pzc, { backgroundColor: '#FFEDD5' }]}>
-                <View style={[styles.pzcMedal, { backgroundColor: '#EA580C' }]}>
-                  <Text style={[styles.pzcMedalNum, { color: Colors.white }]}>
-                    3
-                  </Text>
-                </View>
-                <Text style={styles.pzcVal}>{formatInr(p3)}</Text>
-                <Text style={styles.pzcLab}>Second runner-up</Text>
+
+              {/* Participation Certificate Strip */}
+              <View style={styles.certStrip}>
+                <Ionicons
+                  name="ribbon-outline"
+                  size={17}
+                  color={PURPLE_CTA}
+                />
+                <Text style={styles.certStripText}>
+                  Participation certificate for all eligible submissions
+                </Text>
               </View>
             </View>
           ) : (
-            <View style={styles.orgc}>
-              <Icon
-                name="star"
-                size={22}
-                color={Colors.auText}
-                fill={Colors.hl}
-              />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.orgcTitle}>Certificates for all</Text>
-                <Text style={styles.orgcSub}>
-                  Every participant gets a participation certificate.
-                </Text>
+            <View style={{ gap: 10 }}>
+              <View style={styles.prizeWinnerCard}>
+                <View style={styles.giIconSimple}>
+                  <Ionicons name="ribbon-outline" size={20} color={PURPLE_CTA} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.prizeTierTitle}>
+                    Certificates & Campus Aura
+                  </Text>
+                  <Text style={styles.prizeTierSub}>
+                    Every participant receives a verified Stulo certificate and
+                    campus aura points.
+                  </Text>
+                </View>
               </View>
             </View>
           )}
@@ -404,7 +620,7 @@ export function EventDetailScreen({
 
         {/* FAQs */}
         <View
-          style={styles.dsec}
+          style={[styles.dsec, { paddingHorizontal: hPad }]}
           onLayout={(ev) => {
             sectionOffsets.current.faq = ev.nativeEvent.layout.y;
           }}
@@ -439,20 +655,57 @@ export function EventDetailScreen({
           })}
         </View>
 
-        {/* Organiser Card */}
-        <View style={styles.dsec}>
+        {/* Contact the Organisers */}
+        <View style={[styles.dsec, { paddingHorizontal: hPad }]}>
+          <View style={styles.dsecHead}>
+            <View style={styles.dsecBar} />
+            <Text style={styles.dsecTitle}>Contact the Organisers</Text>
+          </View>
+
           <View style={styles.orgc}>
-            <OrgAvatar org={e.org} index={e.id} size={42} fontSize={16} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.orgcTitle}>{e.org}</Text>
-              <Text style={styles.orgcSub}>Organiser</Text>
+            <OrgAvatar org={e.org} index={e.id} size={44} fontSize={16} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.orgcTitle} numberOfLines={1}>
+                {e.org}
+              </Text>
+              <Text style={styles.orgcRole}>Event Host</Text>
+              <Text style={styles.orgcContact} numberOfLines={2}>
+                connect@{e.org.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'stulo'}.in · +91 98260 11220
+              </Text>
             </View>
-            <BrandButton
-              label="View"
-              variant="secondary"
-              height={36}
-              onPress={() => onToast(`${e.org} · Verified campus organiser`)}
-            />
+            <View style={styles.contactActions}>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.contactCircleBtn,
+                  pressed && { opacity: 0.85 },
+                ]}
+                accessibilityLabel="Call organiser"
+                onPress={() => {
+                  const phone = '+919826011220';
+                  Linking.openURL(`tel:${phone}`).catch(() => {});
+                  onToast('Calling +91 98260 11220');
+                }}
+              >
+                <Ionicons name="call-outline" size={18} color={Colors.white} />
+              </Pressable>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.contactCircleBtn,
+                  pressed && { opacity: 0.85 },
+                ]}
+                accessibilityLabel="Email organiser"
+                onPress={() => {
+                  const slug =
+                    e.org.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) ||
+                    'stulo';
+                  const email = `connect@${slug}.in`;
+                  Linking.openURL(`mailto:${email}`).catch(() => {});
+                  onToast(`Email: ${email}`);
+                }}
+              >
+                <Ionicons name="mail-outline" size={18} color={Colors.white} />
+              </Pressable>
+            </View>
           </View>
         </View>
       </ScrollView>
@@ -577,10 +830,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.line,
   },
-  giIcon: {
+  giIconSimple: {
     width: 38,
     height: 38,
-    borderRadius: 12,
+    borderRadius: 11,
+    backgroundColor: '#F3F4F6',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -592,7 +848,7 @@ const styles = StyleSheet.create({
   giVal: {
     fontSize: 13,
     fontFamily: Fonts.displayBold,
-    color: Colors.ink,
+    color: DARK_INK,
   },
   tags2: {
     flexDirection: 'row',
@@ -604,25 +860,22 @@ const styles = StyleSheet.create({
     height: 28,
     paddingHorizontal: 12,
     borderRadius: 14,
-    backgroundColor: Colors.soft,
+    backgroundColor: '#F3F4F6',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
     justifyContent: 'center',
   },
   tg2Text: {
     fontSize: 12,
-    color: Colors.grey,
-    fontWeight: '600',
+    color: '#4B5563',
+    fontFamily: Fonts.bodyMedium,
   },
   dtabsWrap: {
-    backgroundColor: 'rgba(255,255,255,0.97)',
+    backgroundColor: 'rgba(255,255,255,0.98)',
     borderBottomWidth: 1,
     borderBottomColor: Colors.line,
-    shadowColor: Colors.ind,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
   },
   dtabs: {
-    paddingHorizontal: 20,
     paddingVertical: 10,
     gap: 8,
   },
@@ -631,29 +884,36 @@ const styles = StyleSheet.create({
     paddingHorizontal: 15,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: Colors.line,
+    borderColor: '#D8DCE6',
     backgroundColor: Colors.white,
     justifyContent: 'center',
   },
   tabChipActive: {
-    borderColor: 'rgba(176,151,208,0.55)',
-    shadowColor: Colors.ind,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 3,
+    borderWidth: 1.5,
+    borderColor: '#4532A9',
+    backgroundColor: '#F5F3FF',
   },
   tabChipText: {
     fontSize: 13,
-    fontWeight: '600',
-    color: Colors.grey,
+    fontFamily: Fonts.bodyMedium,
+    color: '#4B5563',
   },
   tabChipTextActive: {
-    color: Colors.white,
-    fontWeight: '700',
+    color: PURPLE_CTA,
+    fontFamily: Fonts.displayBold,
+  },
+  roadmapLineTrack: {
+    height: 3,
+    width: '100%',
+    backgroundColor: '#ECE9F6',
+  },
+  roadmapLineFill: {
+    height: '100%',
+    backgroundColor: PURPLE_CTA,
+    borderTopRightRadius: 2,
+    borderBottomRightRadius: 2,
   },
   dsec: {
-    paddingHorizontal: 20,
     paddingTop: 24,
   },
   dsecHead: {
@@ -671,12 +931,23 @@ const styles = StyleSheet.create({
   dsecTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: Colors.ink,
+    color: DARK_INK,
   },
   stg: {
     flexDirection: 'row',
     gap: 12,
-    marginBottom: 12,
+    alignItems: 'stretch',
+  },
+  dtCol: {
+    alignItems: 'center',
+  },
+  stageLine: {
+    width: 2,
+    flex: 1,
+    minHeight: 14,
+    backgroundColor: '#DDD6FE',
+    marginVertical: 4,
+    borderRadius: 1,
   },
   dt: {
     width: 44,
@@ -754,39 +1025,159 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     color: Colors.grey,
   },
-  pzs: {
+  prizeHero: {
+    borderRadius: 18,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  prizeHeroIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  prizeHeroLabel: {
+    fontSize: 10.5,
+    fontFamily: Fonts.displayBold,
+    color: '#D8CCFF',
+    letterSpacing: 0.8,
+  },
+  prizeHeroAmount: {
+    fontSize: 23,
+    fontFamily: Fonts.displayExtraBold,
+    color: Colors.white,
+    marginTop: 1,
+  },
+  prizeHeroBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+  },
+  prizeHeroBadgeText: {
+    fontSize: 11,
+    fontFamily: Fonts.bodySemiBold,
+    color: Colors.white,
+  },
+  prizeWinnerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: 16,
+    padding: 14,
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: '#E5DFEF',
+  },
+  prizeRankIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  prizeRankGold: {
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  prizeTierTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  prizeTierTitle: {
+    fontSize: 14.5,
+    fontFamily: Fonts.displayBold,
+    color: DARK_INK,
+  },
+  prizeTierVal: {
+    fontSize: 17,
+    fontFamily: Fonts.displayExtraBold,
+    color: PURPLE_CTA,
+  },
+  prizeTierSub: {
+    fontSize: 12.5,
+    fontFamily: Fonts.bodyRegular,
+    color: Colors.grey,
+    marginTop: 3,
+    lineHeight: 18,
+  },
+  prizeSubRow: {
     flexDirection: 'row',
     gap: 10,
   },
-  pzc: {
+  prizeRunnerCard: {
     flex: 1,
-    borderRadius: 18,
-    paddingVertical: 14,
-    paddingHorizontal: 8,
-    alignItems: 'center',
+    borderRadius: 16,
+    padding: 13,
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: '#E5DFEF',
   },
-  pzcMedal: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+  prizeRunnerHead: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 7,
     marginBottom: 8,
   },
-  pzcMedalNum: {
-    fontSize: 15,
-    fontWeight: '800',
+  prizeSmallBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 8,
   },
-  pzcVal: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Colors.ink,
+  prizeRankSilver: {
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
   },
-  pzcLab: {
+  prizeRankBronze: {
+    backgroundColor: '#FFEDD5',
+    borderWidth: 1,
+    borderColor: '#FED7AA',
+  },
+  prizeSmallBadgeText: {
     fontSize: 11,
+    fontFamily: Fonts.displayBold,
+    color: '#334155',
+  },
+  prizeRunnerLabel: {
+    fontSize: 12.5,
+    fontFamily: Fonts.bodySemiBold,
+    color: '#4B5563',
+  },
+  prizeRunnerVal: {
+    fontSize: 17,
+    fontFamily: Fonts.displayBold,
+    color: DARK_INK,
+  },
+  prizeRunnerSub: {
+    fontSize: 11.5,
+    fontFamily: Fonts.bodyRegular,
     color: Colors.grey,
-    marginTop: 2,
-    textAlign: 'center',
+    marginTop: 3,
+  },
+  certStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    borderRadius: 14,
+    backgroundColor: '#F8F7FC',
+    borderWidth: 1,
+    borderColor: '#EAE7F2',
+  },
+  certStripText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontFamily: Fonts.bodyMedium,
+    color: '#4B5563',
   },
   orgc: {
     flexDirection: 'row',
@@ -805,13 +1196,34 @@ const styles = StyleSheet.create({
   },
   orgcTitle: {
     fontSize: 15,
-    fontWeight: '700',
-    color: Colors.ink,
+    fontFamily: Fonts.displayBold,
+    color: DARK_INK,
   },
-  orgcSub: {
+  orgcRole: {
     fontSize: 12,
-    color: Colors.grey,
+    fontFamily: Fonts.bodySemiBold,
+    color: PURPLE_CTA,
     marginTop: 2,
+  },
+  orgcContact: {
+    fontSize: 12,
+    fontFamily: Fonts.bodyRegular,
+    color: Colors.grey,
+    marginTop: 3,
+    lineHeight: 17,
+  },
+  contactActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  contactCircleBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: PURPLE_CTA,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   fq: {
     borderWidth: 1,

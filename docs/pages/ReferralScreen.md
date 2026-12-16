@@ -13,7 +13,7 @@
 | Root Container | `flex: 1`, `backgroundColor: #F7F6FC` | Scroll `paddingBottom: 112px + insets.bottom` | Two tabs: `How to Win` & `My Referrals` |
 | Top Hero Header Wrapper (`heroWrap`) | `width: 100%`, `paddingTop: max(insets.top, 12px)` inside overlay bar | `borderBottomLeftRadius: 24px`, `borderBottomRightRadius: 24px`, gradient `#5726DC → #4A20CE → #3D19BA` | Top controls sit cleanly above illustration |
 | Floating Bar (`overlayBar`, `backCircle`, `topSegmentWrap`) | `paddingHorizontal: hPad`, `paddingBottom: 6px`, `gap: 10px`; `backCircle`: `40px × 40px`; `topSegmentWrap`: `flex: 1`, `height: 40px`, `padding: 3px` | `backCircle`: `borderRadius: 20px`, `#FFFFFF`; `topSegmentWrap`: `borderRadius: 20px`, `rgba(255,255,255,0.92)`; active pill `#431C97` (`borderRadius: 17px`) | `Shadows.pill` |
-| Hero Artwork (`heroImg`) | `width: 100%`, `aspectRatio: 1024 / 737` (`~281px` tall @ `390px`) | `resizeMode="cover"` | Unobstructed full-bleed artwork |
+| Hero Artwork (`heroImgBox`, `heroImg`) | `width: 100%`, `height: 152px`, `paddingHorizontal: 16px`, `marginTop: 4px` | `resizeMode="contain"`, `borderRadius: 14px` | Compact scaled illustration so merch headline & steps fit cleanly above the fold |
 
 ### `How to Win` Tab Cards
 

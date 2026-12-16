@@ -53,7 +53,7 @@ export function HomeScreen({
   selectedCampus,
   onSelectCampus,
   onChangeHomeFilters,
-  onOpenFilterSheet,
+  onOpenFilterSheet: _onOpenFilterSheet,
   onToggleSave,
   onNavigate,
   onOpenEvent,
@@ -68,10 +68,6 @@ export function HomeScreen({
   const [heroBannerHeight, setHeroBannerHeight] = useState(340);
   const [campusPickerOpen, setCampusPickerOpen] = useState(false);
   const activeCampus = selectedCampus ?? CAMPUSES[1];
-  const hasActiveHomeFilters =
-    homeFilters.location !== 'All Colleges' ||
-    homeFilters.category !== 'All' ||
-    homeFilters.status !== 'All';
 
   // Scroll-driven collapsible header & white drop transition
   const scrollY = useRef(new Animated.Value(0)).current;
@@ -664,7 +660,7 @@ export function HomeScreen({
           </View>
         </Animated.View>
 
-        {/* Pinned Search Row + Side Filter Button */}
+        {/* Pinned Full-Width Search Row */}
         <View style={styles.srow}>
           <View style={styles.searchBox}>
             <Icon name="search" size={18} color={Colors.grey} />
@@ -676,18 +672,6 @@ export function HomeScreen({
               onChangeText={setSearch}
             />
           </View>
-
-          <AnimatedPressable
-            style={[
-              styles.filterSideBtn,
-              hasActiveHomeFilters && styles.filterSideBtnActive,
-            ]}
-            onPress={onOpenFilterSheet}
-            accessibilityLabel="Filters"
-          >
-            <Icon name="sliders" size={19} color="#3B198C" />
-            {hasActiveHomeFilters && <View style={styles.filterActiveDot} />}
-          </AnimatedPressable>
         </View>
       </Animated.View>
 
@@ -867,35 +851,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bodyRegular,
     color: Colors.ink,
     paddingVertical: 0,
-  },
-  filterSideBtn: {
-    width: 48,
-    height: 46,
-    borderRadius: 4,
-    backgroundColor: Colors.white,
-    borderWidth: 1.5,
-    borderColor: '#1E1B4B',
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-    shadowColor: '#0B0B0B',
-    shadowOffset: { width: 2, height: 2 },
-    shadowOpacity: 0.22,
-    shadowRadius: 0,
-    elevation: 3,
-  },
-  filterSideBtnActive: {
-    backgroundColor: '#EDE9FE',
-    borderColor: '#3B198C',
-  },
-  filterActiveDot: {
-    position: 'absolute',
-    top: 7,
-    right: 7,
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: Colors.magentaStart,
   },
   lowerBody: {
     backgroundColor: Colors.bg,

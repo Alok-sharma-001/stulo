@@ -118,6 +118,8 @@ export default function App() {
     pay: '',
     cat: '',
     sort: '',
+    mode: '',
+    status: '',
   });
   const [studentFilters, setStudentFilters] = useState<StudentFilters>({
     college: 'All Colleges',
@@ -209,7 +211,13 @@ export default function App() {
             id: ticketNo,
             title: ev.title,
             category: ev.type,
+            org: ev.org,
             date: ev.date,
+            deadline: ev.date.split('·')[0]?.trim() || ev.date,
+            registeredOn: 'Just now',
+            registeredBy: 'You (aloks92440@gmail.com)',
+            secondStepLabel: ev.max > 1 ? 'Team' : 'Extended Form',
+            secondStepDone: ev.max <= 1,
             venue: ev.venue || ev.mode,
             ticketNo,
             college: 'Test Campus',
@@ -317,8 +325,6 @@ export default function App() {
           {screen === 'tix' && (
             <TicketsScreen
               tickets={tickets}
-              college={college}
-              onOpenCollegeSheet={() => setActiveSheet('college')}
               onNavigate={navigate}
               onOpenEvent={openEvent}
             />

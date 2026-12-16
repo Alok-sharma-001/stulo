@@ -53,7 +53,14 @@ export interface TicketItem {
   id: string;
   title: string;
   category: string;
+  org?: string;
   date: string;
+  deadline?: string;
+  registeredOn?: string;
+  registeredBy?: string;
+  teamName?: string;
+  secondStepLabel?: string;
+  secondStepDone?: boolean;
   venue: string;
   ticketNo: string;
   college: string;
@@ -141,6 +148,8 @@ export interface EventFilters {
   pay: string;
   cat: string;
   sort: string;
+  mode?: '' | 'Offline' | 'Online';
+  status?: '' | 'Open to all' | 'Closing soon';
 }
 
 export interface HomeFilters {
