@@ -12,7 +12,119 @@ export type ScreenName =
   | 'msg'
   | 'prof'
   | 'events'
-  | 'detail';
+  | 'detail'
+  | 'organizer';
+
+export type AppRole = 'candidate' | 'recruiter';
+
+export type OpportunityKind =
+  | 'Job'
+  | 'Internship'
+  | 'General & Case Competition'
+  | 'Quiz'
+  | 'Hackathon'
+  | 'Workshop & Webinar'
+  | 'Cultural Event'
+  | 'Scholarship'
+  | 'Festival'
+  | 'Assessment';
+
+export type QuestionTypeId =
+  | 'mcq'
+  | 'fill_blanks'
+  | 'text_box'
+  | 'single_line'
+  | 'checkbox'
+  | 'code'
+  | 'comprehension'
+  | 'writing_test'
+  | 'typing_test'
+  | 'audio'
+  | 'audio_video'
+  | 'submission';
+
+export interface AssessmentQuestion {
+  id: string;
+  type: QuestionTypeId;
+  section: string;
+  title: string;
+  marks: number;
+  options?: string[];
+  correctIdx?: number;
+}
+
+export interface OpportunityStage {
+  id: string;
+  code: string;
+  name: string;
+  subtitle: string;
+  kind: 'registration' | 'assessment' | 'submission' | 'interview';
+  duration: string;
+  purpose: string;
+  skills: string[];
+  description: string;
+  questions: AssessmentQuestion[];
+}
+
+export interface OrganizerRegistrant {
+  id: string;
+  name: string;
+  teamName: string;
+  college: string;
+  email: string;
+  phone: string;
+  gender: 'Male' | 'Female' | 'Other';
+  domain: 'Engineering' | 'Management' | 'Design' | 'Others';
+  educationLevel: string;
+  branch: string;
+  year: string;
+  registeredOn: string;
+  regStatus: 'Complete' | 'Incomplete';
+  roundStatus: 'In Progress' | 'Shortlisted' | 'Rejected';
+  score: number;
+  currentStageId: string;
+  highestQualification: string;
+  portfolioUrl: string;
+  assessmentSubmitted?: boolean;
+}
+
+export interface OrganizerListing {
+  id: string;
+  title: string;
+  org: string;
+  subtitle: string;
+  kind: OpportunityKind;
+  eventType: EventType;
+  category: string;
+  mode: 'Offline' | 'Online';
+  venue: string;
+  deadline: string;
+  visibility: 'public' | 'private';
+  branding: 'Only Stulo' | 'Co-Branded';
+  moderationStatus: 'Live' | 'Under Moderation' | 'Draft';
+  minTeam: number;
+  maxTeam: number;
+  fee: number;
+  rewardText: string;
+  prizeAmount: number;
+  description: string;
+  eligibility: string;
+  impressions: number;
+  ratings: number;
+  stages: OpportunityStage[];
+  registrants: OrganizerRegistrant[];
+  dailyCounts: number[];
+  linkedEventId?: number;
+}
+
+export interface TeamMemberItem {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  status: 'Verified' | 'Pending' | 'Not Added Yet';
+  isLeader?: boolean;
+}
 
 export type EventType =
   | 'Hackathon'

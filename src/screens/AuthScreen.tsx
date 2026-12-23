@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GoogleMark, StuloWordmark } from '../components/StuloWordmark';
 import { Colors, Shadows } from '../theme/colors';
 import { Fonts } from '../theme/typography';
+import { AppRole } from '../types';
 import { useResponsiveLayout } from '../utils/responsive';
 
 export type AuthMode = 'signup' | 'login';
@@ -24,7 +25,12 @@ interface AuthScreenProps {
   initialMode: AuthMode;
   onBack: () => void;
   onForgotPassword?: () => void;
-  onSuccess: (payload?: { name?: string; email?: string; method: 'google' | 'email' }) => void;
+  onSuccess: (payload?: {
+    name?: string;
+    email?: string;
+    method: 'google' | 'linkedin' | 'microsoft' | 'email';
+    role: AppRole;
+  }) => void;
   onToast: (msg: string) => void;
 }
 
@@ -42,6 +48,7 @@ export function AuthScreen({
   const insets = useSafeAreaInsets();
   const { hPad } = useResponsiveLayout();
   const [mode, setMode] = useState<AuthMode>(initialMode);
+  const [role, setRole] = useState<AppRole>('candidate');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -78,6 +85,7 @@ export function AuthScreen({
         name: fullName.trim(),
         email: email.trim(),
         method: 'email',
+        role,
       });
       return;
     }
@@ -94,6 +102,7 @@ export function AuthScreen({
     onSuccess({
       email: email.trim(),
       method: 'email',
+      role,
     });
   };
 
@@ -143,22 +152,61 @@ export function AuthScreen({
           </View>
 
           <Text style={styles.heroTitle}>
-            {mode === 'signup' ? 'Create Account' : 'Welcome Back'}
+            {mode === 'signup' ? 'Login or Signup' : 'Welcome Back'}
           </Text>
           <Text style={styles.heroSub}>
-            {mode === 'signup'
-              ? 'Join the Stulo community'
-              : 'Log in to your Stulo community account'}
+            {role === 'recruiter'
+              ? 'Post jobs, internships & events from the Organizer Portal'
+              : 'Explore opportunities or start competing on Stulo'}
           </Text>
         </LinearGradient>
 
         {/* Clean White/Lavender Form Body */}
         <View style={[styles.formBody, { paddingHorizontal: hPad }]}>
+          {/* Candidate vs Recruiter/Organizer Role Switch */}
+          <View style={styles.roleSwitchWrap}>
+            {(
+              [
+                { id: 'candidate', label: "I'm a Candidate" },
+                { id: 'recruiter', label: "I'm a Recruiter" },
+              ] as const
+            ).map((opt) => {
+              const active = role === opt.id;
+              return (
+                <Pressable
+                  key={opt.id}
+                  onPress={() => setRole(opt.id)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  style={[
+                    styles.roleSwitchTab,
+                    active && styles.roleSwitchTabActive,
+                    Platform.OS === 'web' &&
+                      ({ outlineStyle: 'none' } as ViewStyle),
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.roleSwitchText,
+                      active && styles.roleSwitchTextActive,
+                    ]}
+                  >
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
           {/* Continue with Google Card */}
           <Pressable
             onPress={() => {
-              onToast('Signed in with Google');
-              onSuccess({ method: 'google' });
+              onToast(
+                role === 'recruiter'
+                  ? 'Signed in to Organizer Portal'
+                  : 'Signed in with Google'
+              );
+              onSuccess({ method: 'google', role });
             }}
             accessibilityRole="button"
             accessibilityLabel="Continue with Google"
@@ -171,6 +219,36 @@ export function AuthScreen({
             <GoogleMark size={20} />
             <Text style={styles.googleBtnText}>Continue with Google</Text>
           </Pressable>
+
+          {/* LinkedIn & Microsoft Compact Row Matching Spec */}
+          <View style={styles.ssoRow}>
+            <Pressable
+              onPress={() => {
+                onToast('Signed in with LinkedIn');
+                onSuccess({ method: 'linkedin', role });
+              }}
+              style={({ pressed }) => [
+                styles.ssoHalfBtn,
+                pressed && { opacity: 0.86 },
+              ]}
+            >
+              <Ionicons name="logo-linkedin" size={16} color="#0A66C2" />
+              <Text style={styles.ssoHalfText}>LinkedIn</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                onToast('Signed in with Microsoft');
+                onSuccess({ method: 'microsoft', role });
+              }}
+              style={({ pressed }) => [
+                styles.ssoHalfBtn,
+                pressed && { opacity: 0.86 },
+              ]}
+            >
+              <Ionicons name="logo-microsoft" size={15} color="#00A4EF" />
+              <Text style={styles.ssoHalfText}>Microsoft</Text>
+            </Pressable>
+          </View>
 
           {/* OR Divider */}
           <View style={styles.orRow}>
@@ -438,7 +516,60 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   formBody: {
-    paddingTop: 22,
+    flex: 1,
+    paddingTop: 18,
+  },
+  roleSwitchWrap: {
+    flexDirection: 'row',
+    backgroundColor: '#EFEBFB',
+    borderRadius: 12,
+    padding: 4,
+    gap: 4,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: '#DDD6FE',
+  },
+  roleSwitchTab: {
+    flex: 1,
+    height: 38,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roleSwitchTabActive: {
+    backgroundColor: Colors.white,
+    ...Shadows.pill,
+  },
+  roleSwitchText: {
+    fontSize: 13,
+    fontFamily: Fonts.bodyMedium,
+    color: Colors.grey,
+  },
+  roleSwitchTextActive: {
+    fontFamily: Fonts.displayBold,
+    color: PURPLE_CTA,
+  },
+  ssoRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 10,
+  },
+  ssoHalfBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: '#DDD6FE',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  ssoHalfText: {
+    fontSize: 13,
+    fontFamily: Fonts.bodySemiBold,
+    color: DARK_INK,
   },
   googleBtn: {
     height: 52,

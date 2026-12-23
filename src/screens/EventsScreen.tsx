@@ -20,7 +20,7 @@ import { AnimatedPressable, FadeInView } from '../components/Motion';
 import { EVENT_TYPES, EVENTS } from '../data/mockData';
 import { Colors, Shadows } from '../theme/colors';
 import { Fonts } from '../theme/typography';
-import { EventFilters, EventType, ScreenName } from '../types';
+import { EventFilters, EventItem, EventType, ScreenName } from '../types';
 import { useResponsiveLayout } from '../utils/responsive';
 
 const TYPE_ICONS: Record<'All' | EventType, keyof typeof Ionicons.glyphMap> = {
@@ -36,6 +36,7 @@ const TYPE_ICONS: Record<'All' | EventType, keyof typeof Ionicons.glyphMap> = {
 const PURPLE_CTA = '#3B198C';
 
 interface EventsScreenProps {
+  events?: EventItem[];
   filters: EventFilters;
   savedEvents: Record<number, boolean>;
   onChangeFilters: (next: EventFilters) => void;
@@ -47,6 +48,7 @@ interface EventsScreenProps {
 }
 
 export function EventsScreen({
+  events = EVENTS,
   filters,
   savedEvents,
   onChangeFilters,
@@ -70,7 +72,7 @@ export function EventsScreen({
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = EVENTS.filter((e) => {
+    const list = events.filter((e) => {
       if (filters.type !== 'All' && e.type !== filters.type) return false;
       if (filters.team === 'Solo' && e.max !== 1) return false;
       if (filters.team === '2-3 members' && !(e.min <= 3 && e.max >= 2))
@@ -95,7 +97,7 @@ export function EventsScreen({
       sorted.sort((a, b) => b.prize - a.prize);
     }
     return sorted;
-  }, [filters, search]);
+  }, [events, filters, search]);
 
   const filterPills: { key: 'team' | 'pay' | 'cat' | 'sort'; label: string }[] = [
     { key: 'team', label: 'Team Size' },

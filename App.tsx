@@ -38,11 +38,14 @@ import { FadeInView } from './src/components/Motion';
 import { CampusOption } from './src/components/SelectCampusModal';
 import { Toast } from './src/components/Toast';
 import {
+  EVENT_IMAGES,
   EVENTS,
   INITIAL_NOTIFICATIONS,
   INITIAL_TICKETS,
   PROFILE_DATA,
 } from './src/data/mockData';
+import { INITIAL_ORGANIZER_LISTINGS } from './src/data/organizerMockData';
+import { OrganizerPortalScreen } from './src/organizer/OrganizerPortalScreen';
 import { AuthMode, AuthScreen } from './src/screens/AuthScreen';
 import { CommunityScreen } from './src/screens/CommunityScreen';
 import { EventDetailScreen } from './src/screens/EventDetailScreen';
@@ -59,8 +62,12 @@ import { Colors } from './src/theme/colors';
 import { useResponsiveLayout, WEB_MAX_SHELL_WIDTH } from './src/utils/responsive';
 import {
   EventFilters,
+  EventItem,
+  EventType,
   HomeFilters,
   NotificationItem,
+  OpportunityKind,
+  OrganizerListing,
   ScreenName,
   StudentFilters,
   TicketItem,
@@ -92,6 +99,14 @@ export default function App() {
   const [selectedEventId, setSelectedEventId] = useState(0);
 
   const [tickets, setTickets] = useState<TicketItem[]>(INITIAL_TICKETS);
+  const [eventsList, setEventsList] = useState<EventItem[]>(EVENTS);
+  const [organizerListings, setOrganizerListings] = useState<
+    OrganizerListing[]
+  >(INITIAL_ORGANIZER_LISTINGS);
+  const [activeOrganizerId, setActiveOrganizerId] = useState<string>(
+    INITIAL_ORGANIZER_LISTINGS[0].id
+  );
+  const [openHostModalOnEnter, setOpenHostModalOnEnter] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>(
     INITIAL_NOTIFICATIONS
   );
@@ -203,7 +218,7 @@ export default function App() {
       if (registeredEvents[eventId]) return;
       setRegisteredEvents((prev) => ({ ...prev, [eventId]: true }));
 
-      const ev = EVENTS[eventId];
+      const ev = eventsList.find((item) => item.id === eventId);
       if (ev && !tickets.some((t) => t.title === ev.title)) {
         const ticketNo = String(62000 + eventId * 137);
         setTickets((prev) => [
@@ -231,13 +246,172 @@ export default function App() {
 
       showToast('You’re registered! Your ticket is in My Tickets.');
     },
-    [registeredEvents, tickets, showToast]
+    [registeredEvents, eventsList, tickets, showToast]
+  );
+
+  const mapKindToEventType = (kind: OpportunityKind): EventType => {
+    switch (kind) {
+      case 'Quiz':
+      case 'Assessment':
+        return 'Quiz';
+      case 'Hackathon':
+        return 'Hackathon';
+      case 'Cultural Event':
+      case 'Festival':
+        return 'Cultural';
+      case 'Internship':
+      case 'Workshop & Webinar':
+        return 'Workshop';
+      default:
+        return 'Case Competition';
+    }
+  };
+
+  const handleCreateOrganizerListing = useCallback(
+    (kind: OpportunityKind): OrganizerListing => {
+      const nextEventId =
+        eventsList.reduce((maxId, item) => Math.max(maxId, item.id), -1) + 1;
+      const mappedType = mapKindToEventType(kind);
+      const img = EVENT_IMAGES[nextEventId % EVENT_IMAGES.length];
+      const defaultTitle =
+        kind === 'Job'
+          ? 'Graduate Software Engineer'
+          : kind === 'Internship'
+          ? 'Frontend Engineering Intern'
+          : kind === 'Festival'
+          ? 'Stulo Campus Fest 2027'
+          : kind === 'Assessment'
+          ? 'Hiring Coding Assessment'
+          : `New ${kind}`;
+
+      const newEvent: EventItem = {
+        id: nextEventId,
+        title: defaultTitle,
+        type: mappedType,
+        org: 'Test Campus Org',
+        mode: kind === 'Internship' || kind === 'Job' ? 'Online' : 'Offline',
+        venue: kind === 'Internship' || kind === 'Job' ? '' : 'Main Auditorium',
+        min: 1,
+        max: kind === 'Hackathon' || kind === 'General & Case Competition' ? 4 : 1,
+        cat: mappedType === 'Cultural' ? 'Cultural' : 'Technology',
+        prize: 15000,
+        fee: 0,
+        days: 14,
+        posted: 'Today',
+        tag: `Hosted via Stulo Organizer Portal · ${kind}`,
+        date: '15 Jan 2027 · 10:00 AM',
+        poster: img.poster,
+        thumb: img.thumb,
+      };
+      setEventsList((prev) => [newEvent, ...prev]);
+
+      const created: OrganizerListing = {
+        id: `org-${Date.now()}`,
+        title: defaultTitle,
+        org: newEvent.org,
+        subtitle: `${kind} · Hosted on Stulo`,
+        kind,
+        eventType: mappedType,
+        category: newEvent.cat,
+        mode: newEvent.mode,
+        venue: newEvent.venue || 'Online',
+        deadline: '15 Jan 27, 11:59 PM IST',
+        visibility: 'public',
+        branding: 'Only Stulo',
+        moderationStatus: 'Live',
+        minTeam: newEvent.min,
+        maxTeam: newEvent.max,
+        fee: 0,
+        rewardText: kind === 'Job' ? '₹8 LPA CTC' : '₹15,000 Prize',
+        prizeAmount: 15000,
+        description: newEvent.tag,
+        eligibility: 'Everyone can apply · College students & graduates',
+        impressions: 120,
+        ratings: 5.0,
+        linkedEventId: nextEventId,
+        dailyCounts: [2, 5, 9, 14],
+        stages: [
+          {
+            id: 'reg',
+            code: 'REG',
+            name: 'All Registrations',
+            subtitle: 'Candidate registration form intake',
+            kind: 'registration',
+            duration: '00:15:00',
+            purpose: kind === 'Job' || kind === 'Internship' ? 'Hiring' : 'Screening',
+            skills: ['Problem Solving'],
+            description: 'Collect participant profile and portfolio links.',
+            questions: [],
+          },
+          {
+            id: 'r1',
+            code: 'R1',
+            name: 'Round 1 Assessment',
+            subtitle: 'Assessment for opportunity',
+            kind: 'assessment',
+            duration: '00:30:00',
+            purpose: 'Skilling',
+            skills: ['Aptitude', 'Technical'],
+            description: 'Automated online screening assessment.',
+            questions: [],
+          },
+        ],
+        registrants: [],
+      };
+      setOrganizerListings((prev) => [created, ...prev]);
+      return created;
+    },
+    [eventsList]
+  );
+
+  const handleUpdateOrganizerListing = useCallback(
+    (updated: OrganizerListing) => {
+      setOrganizerListings((prev) =>
+        prev.map((l) => (l.id === updated.id ? updated : l))
+      );
+      if (updated.linkedEventId !== undefined) {
+        setEventsList((prev) =>
+          prev.map((ev) =>
+            ev.id === updated.linkedEventId
+              ? {
+                  ...ev,
+                  title: updated.title,
+                  org: updated.org,
+                  mode: updated.mode,
+                  venue: updated.venue,
+                  min: updated.minTeam,
+                  max: updated.maxTeam,
+                  prize: updated.prizeAmount,
+                  fee: updated.fee,
+                }
+              : ev
+          )
+        );
+      }
+    },
+    []
+  );
+
+  const openOrganizerPortal = useCallback(
+    (openHost = false) => {
+      setOpenHostModalOnEnter(openHost);
+      navigate('organizer');
+    },
+    [navigate]
   );
 
   return (
     <SafeAreaProvider>
       <View style={[styles.root, isWebDesktop && styles.desktopBackdrop]}>
-        <View style={[styles.shell, isWebDesktop && styles.desktopShell]}>
+        <View
+          style={[
+            styles.shell,
+            isWebDesktop &&
+              (screen === 'organizer'
+                ? styles.organizerDesktopShell
+                : styles.desktopShell),
+          ]}
+        >
           <StatusBar style="light" />
 
         <FadeInView key={screen} distance={10} duration={240} style={{ flex: 1 }}>
@@ -259,7 +433,12 @@ export default function App() {
               initialMode={authMode}
               onBack={() => navigate('welcome')}
               onForgotPassword={() => navigate('forgot')}
-              onSuccess={() => {
+              onSuccess={(payload) => {
+                if (payload?.role === 'recruiter') {
+                  showToast('Welcome to Stulo Organizer Portal!');
+                  openOrganizerPortal(true);
+                  return;
+                }
                 showToast('Welcome to Stulo!');
                 navigate('home');
               }}
@@ -285,6 +464,7 @@ export default function App() {
           {screen === 'home' && (
             <HomeScreen
               tickets={tickets}
+              events={eventsList}
               unreadNotifCount={notifications.filter((n) => n.unread).length}
               homeFilters={homeFilters}
               savedEvents={savedEvents}
@@ -365,6 +545,7 @@ export default function App() {
               onEditAbout={() => setActiveSheet('about')}
               onSaveAbout={setAbout}
               onShare={() => showToast('Link copied')}
+              onOpenOrganizerPortal={() => openOrganizerPortal(true)}
               onLogout={() => {
                 showToast('Signed out');
                 navigate('welcome');
@@ -375,6 +556,7 @@ export default function App() {
 
           {screen === 'events' && (
             <EventsScreen
+              events={eventsList}
               filters={eventFilters}
               savedEvents={savedEvents}
               onChangeFilters={setEventFilters}
@@ -389,9 +571,35 @@ export default function App() {
             />
           )}
 
+          {screen === 'organizer' && (
+            <OrganizerPortalScreen
+              listings={organizerListings}
+              activeListingId={activeOrganizerId}
+              initialHostModalOpen={openHostModalOnEnter}
+              onSelectListing={setActiveOrganizerId}
+              onUpdateListing={handleUpdateOrganizerListing}
+              onCreateListing={handleCreateOrganizerListing}
+              onPreviewStudentEvent={(listing) => {
+                if (listing.linkedEventId !== undefined) {
+                  openEvent(listing.linkedEventId);
+                } else {
+                  openEvent(0);
+                }
+              }}
+              onExitToStudentApp={() => navigate('home')}
+              onToast={showToast}
+            />
+          )}
+
           {screen === 'detail' && (
             <EventDetailScreen
               eventId={selectedEventId}
+              events={eventsList}
+              assessmentStage={
+                organizerListings
+                  .find((l) => l.linkedEventId === selectedEventId)
+                  ?.stages.find((s) => s.kind === 'assessment')
+              }
               isSaved={!!savedEvents[selectedEventId]}
               isRegistered={!!registeredEvents[selectedEventId]}
               onBack={() =>
@@ -469,6 +677,15 @@ const styles = StyleSheet.create({
   },
   desktopShell: {
     maxWidth: WEB_MAX_SHELL_WIDTH,
+    overflow: 'hidden',
+    shadowColor: Colors.ind,
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.14,
+    shadowRadius: 28,
+    elevation: 8,
+  },
+  organizerDesktopShell: {
+    maxWidth: 1280,
     overflow: 'hidden',
     shadowColor: Colors.ind,
     shadowOffset: { width: 0, height: 12 },

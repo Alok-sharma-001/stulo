@@ -16,6 +16,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OrgAvatar } from '../components/Avatar';
+import { CandidateQuizModal } from '../components/CandidateQuizModal';
+import { CreateTeamModal } from '../components/CreateTeamModal';
 import { Icon } from '../components/Icon';
 import { AnimatedPressable, BrandButton } from '../components/Motion';
 import {
@@ -26,11 +28,13 @@ import {
 } from '../data/mockData';
 import { Colors } from '../theme/colors';
 import { Fonts } from '../theme/typography';
-import { EventType } from '../types';
+import { EventItem, EventType, OpportunityStage } from '../types';
 import { useResponsiveLayout } from '../utils/responsive';
 
 interface EventDetailScreenProps {
   eventId: number;
+  events?: EventItem[];
+  assessmentStage?: OpportunityStage;
   isSaved: boolean;
   isRegistered: boolean;
   onBack: () => void;
@@ -63,6 +67,8 @@ const DARK_INK = '#131026';
 
 export function EventDetailScreen({
   eventId,
+  events = EVENTS,
+  assessmentStage,
   isSaved,
   isRegistered,
   onBack,
@@ -84,6 +90,9 @@ export function EventDetailScreen({
   });
   const [activeTab, setActiveTab] = useState<SectionKey>('tl');
   const [openFaq, setOpenFaq] = useState<Record<number, boolean>>({});
+  const [teamModalOpen, setTeamModalOpen] = useState(false);
+  const [quizModalOpen, setQuizModalOpen] = useState(false);
+  const [teamName, setTeamName] = useState('Stulo Builders');
   const [bannerRatio, setBannerRatio] = useState<number>(16 / 9);
   const sectionOffsets = useRef<Record<SectionKey, number>>({
     tl: 0,
@@ -93,8 +102,20 @@ export function EventDetailScreen({
   });
   const programmaticScrollUntil = useRef<number>(0);
 
-  const e = EVENTS[eventId] ?? EVENTS[0];
+  const e = events.find((item) => item.id === eventId) ?? events[0] ?? EVENTS[0];
   const stages = STAGES[e.type];
+  const activeAssessmentStage: OpportunityStage = assessmentStage ?? {
+    id: 'r1-default',
+    code: 'R1',
+    name: `${e.title} · Screening Round`,
+    subtitle: 'Assessment for opportunity',
+    kind: 'assessment',
+    duration: '00:30:00',
+    purpose: 'Screening',
+    skills: ['Problem Solving', e.cat],
+    description: `Online assessment round for ${e.title}.`,
+    questions: [],
+  };
   const p1 = Math.round(e.prize * 0.5);
   const p2 = Math.round(e.prize * 0.3);
   const p3 = e.prize - p1 - p2;
@@ -363,6 +384,54 @@ export function EventDetailScreen({
             <View style={styles.tg2}>
               <Text style={styles.tg2Text}>{e.cat}</Text>
             </View>
+          </View>
+
+          {/* Team Creation & Registration Status Widget (Canva Screen 5) */}
+          <View style={styles.teamStatusWidget}>
+            <View style={styles.teamWidgetTop}>
+              <View style={styles.daysLeftBadge}>
+                <Text style={styles.daysLeftText}>{e.days} Days Left</Text>
+              </View>
+              <View style={styles.teamActionPills}>
+                {e.max > 1 && (
+                  <Pressable
+                    onPress={() => setTeamModalOpen(true)}
+                    style={styles.teamWidgetBtn}
+                  >
+                    <Ionicons
+                      name="people-outline"
+                      size={14}
+                      color={PURPLE_CTA}
+                    />
+                    <Text style={styles.teamWidgetBtnText}>
+                      {isRegistered ? 'Manage Team' : 'Create Team'}
+                    </Text>
+                  </Pressable>
+                )}
+                <Pressable
+                  onPress={() => setQuizModalOpen(true)}
+                  style={styles.teamWidgetBtn}
+                >
+                  <Ionicons
+                    name="clipboard-outline"
+                    size={14}
+                    color={PURPLE_CTA}
+                  />
+                  <Text style={styles.teamWidgetBtnText}>Take Assessment</Text>
+                </Pressable>
+              </View>
+            </View>
+
+            {isRegistered && (
+              <View style={styles.registeredTeamInfo}>
+                <Text style={styles.regTeamTitle}>
+                  Registered as team · {teamName}
+                </Text>
+                <Text style={styles.regTeamSub}>
+                  Leader: aloks92440@gmail.com · 1/{e.max} members
+                </Text>
+              </View>
+            )}
           </View>
         </View>
 
@@ -729,6 +798,26 @@ export function EventDetailScreen({
           onPress={onRegister}
         />
       </View>
+
+      <CreateTeamModal
+        visible={teamModalOpen}
+        eventTitle={e.title}
+        maxMembers={Math.max(e.max, 2)}
+        onClose={() => setTeamModalOpen(false)}
+        onConfirmTeam={(nextName) => setTeamName(nextName)}
+        onToast={onToast}
+      />
+
+      <CandidateQuizModal
+        visible={quizModalOpen}
+        stage={activeAssessmentStage}
+        eventTitle={e.title}
+        onClose={() => setQuizModalOpen(false)}
+        onSubmitQuiz={() => {
+          setQuizModalOpen(false);
+          onToast(`Submitted assessment for ${e.title}!`);
+        }}
+      />
     </View>
   );
 }
@@ -1280,5 +1369,69 @@ const styles = StyleSheet.create({
   feeSub: {
     fontSize: 12,
     color: Colors.grey,
+  },
+  teamStatusWidget: {
+    marginTop: 14,
+    padding: 12,
+    borderRadius: 16,
+    backgroundColor: '#F6F4FB',
+    borderWidth: 1,
+    borderColor: '#E5DFF7',
+    gap: 10,
+  },
+  teamWidgetTop: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  daysLeftBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: '#FEF3C7',
+  },
+  daysLeftText: {
+    fontSize: 11.5,
+    fontFamily: Fonts.displayBold,
+    color: '#92400E',
+  },
+  teamActionPills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  teamWidgetBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: '#DDD6FE',
+  },
+  teamWidgetBtnText: {
+    fontSize: 12,
+    fontFamily: Fonts.displayBold,
+    color: PURPLE_CTA,
+  },
+  registeredTeamInfo: {
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#EAE7F2',
+  },
+  regTeamTitle: {
+    fontSize: 12.5,
+    fontFamily: Fonts.displayBold,
+    color: DARK_INK,
+  },
+  regTeamSub: {
+    fontSize: 11.5,
+    fontFamily: Fonts.bodyRegular,
+    color: Colors.grey,
+    marginTop: 2,
   },
 });

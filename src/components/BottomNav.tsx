@@ -61,6 +61,7 @@ export function BottomNav({
     currentScreen === 'forgot' ||
     currentScreen === 'detail' ||
     currentScreen === 'referral' ||
+    currentScreen === 'organizer' ||
     hidden
   )
     return null;

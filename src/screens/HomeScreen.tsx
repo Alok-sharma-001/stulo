@@ -27,11 +27,12 @@ import { TechFestBanner } from '../components/TechFestBanner';
 import { EVENTS, formatInr } from '../data/mockData';
 import { CATEGORY_THEMES, Colors, IconColors, Shadows } from '../theme/colors';
 import { Fonts } from '../theme/typography';
-import { HomeFilters, ScreenName, TicketItem } from '../types';
+import { EventItem, HomeFilters, ScreenName, TicketItem } from '../types';
 import { useResponsiveLayout } from '../utils/responsive';
 
 interface HomeScreenProps {
   tickets: TicketItem[];
+  events?: EventItem[];
   unreadNotifCount?: number;
   homeFilters: HomeFilters;
   savedEvents?: Record<number, boolean>;
@@ -47,6 +48,7 @@ interface HomeScreenProps {
 
 export function HomeScreen({
   tickets,
+  events = EVENTS,
   unreadNotifCount = 0,
   homeFilters,
   savedEvents = {},
@@ -102,7 +104,7 @@ export function HomeScreen({
 
   const filteredEvents = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = EVENTS.filter((e) => {
+    const list = events.filter((e) => {
       const matchCat =
         homeFilters.category === 'All' ||
         e.type === homeFilters.category ||
@@ -121,7 +123,7 @@ export function HomeScreen({
     return q || homeFilters.category !== 'All' || sortMode === 'near'
       ? sorted
       : sorted.slice(0, 6);
-  }, [search, homeFilters.category, sortMode]);
+  }, [events, search, homeFilters.category, sortMode]);
 
   const upcomingTickets = tickets.filter((t) => t.upcoming).slice(0, 4);
 

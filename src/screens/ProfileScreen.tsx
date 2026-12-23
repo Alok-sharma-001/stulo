@@ -57,6 +57,7 @@ interface ProfileScreenProps {
   onEditAbout: () => void;
   onSaveAbout?: (next: string) => void;
   onShare: () => void;
+  onOpenOrganizerPortal?: () => void;
   onLogout?: () => void;
   onToast: (msg: string) => void;
 }
@@ -71,6 +72,7 @@ export function ProfileScreen({
   onSelectCampus,
   onSaveAbout,
   onShare,
+  onOpenOrganizerPortal,
   onLogout,
   onToast,
 }: ProfileScreenProps) {
@@ -313,6 +315,32 @@ export function ProfileScreen({
               <Text style={styles.shareBtnText}>Share Profile</Text>
             </Pressable>
           </View>
+
+          {onOpenOrganizerPortal ? (
+            <Pressable
+              onPress={onOpenOrganizerPortal}
+              accessibilityRole="button"
+              accessibilityLabel="Open Organizer Portal"
+              style={({ pressed }) => [
+                styles.organizerPortalCard,
+                Platform.OS === 'web' && ({ outlineStyle: 'none' } as ViewStyle),
+                pressed && { opacity: 0.9 },
+              ]}
+            >
+              <View style={styles.organizerIconBox}>
+                <Ionicons name="briefcase-outline" size={19} color={Colors.white} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.organizerCardTitle}>
+                  Host Jobs, Internships & Events
+                </Text>
+                <Text style={styles.organizerCardSub} numberOfLines={1}>
+                  Switch to Organizer & Recruiter Portal
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={PURPLE_CTA} />
+            </Pressable>
+          ) : null}
 
           {/* Unified Campus & Profile Details Card Matching Screenshot */}
           <View style={styles.detailsCard}>
@@ -628,6 +656,35 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: Fonts.displayBold,
     color: DARK_INK,
+  },
+  organizerPortalCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 13,
+    borderRadius: 16,
+    backgroundColor: '#F5F3FF',
+    borderWidth: 1,
+    borderColor: '#DDD6FE',
+  },
+  organizerIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    backgroundColor: PURPLE_CTA,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  organizerCardTitle: {
+    fontSize: 14,
+    fontFamily: Fonts.displayBold,
+    color: DARK_INK,
+  },
+  organizerCardSub: {
+    fontSize: 12,
+    fontFamily: Fonts.bodyMedium,
+    color: PURPLE_CTA,
+    marginTop: 1,
   },
   detailsCard: {
     borderRadius: 20,
